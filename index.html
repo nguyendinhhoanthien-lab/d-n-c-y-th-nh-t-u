@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cây Tử Đằng 3D - Wisteria 3D Achievement Tree</title>
+  <title>Cây Tử Đằng 3D - Hồ Tĩnh & Chu Kỳ Thời Gian</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -24,24 +24,33 @@
   <!-- MAIN WORKSPACE -->
   <main>
     <div class="canvas-container">
-      <div class="goal-overlay">
-        <div class="goal-info">
-          <h2 id="goalTitle">Mục tiêu của bạn</h2>
-          <div class="goal-meta">
-            <span id="goalDates">📅 Thời gian: --</span>
-            <span id="goalCountdown">⏳ Còn lại: --</span>
-            <span id="rootDepthLabel">🌱 Độ sâu rễ: 0 tầng</span>
-          </div>
-        </div>
-        <div class="progress-box">
-          <strong id="progressText" style="color: #e9d5ff;">0% Hoàn thành</strong>
-          <div class="progress-bar-bg">
-            <div class="progress-bar-fill" id="progressBar"></div>
-          </div>
+      <!-- BẢNG THÔNG TIN GỌN Ở GÓC TRÊN TRÁI (KHÔNG CHE CÂY) -->
+      <div class="goal-overlay-compact">
+        <h2 id="goalTitle">Mục tiêu của bạn</h2>
+        <div class="goal-meta">
+          <span id="goalDates">📅 --</span>
+          <span id="goalCountdown">⏳ --</span>
+          <span id="rootDepthLabel">🌱 Rễ: 0 tầng</span>
         </div>
       </div>
 
-      <div class="ground-label">🖱️ Kéo chuột trái xoay 360° • Cuộn chuột để Zoom • Chuột phải di chuyển</div>
+      <!-- ĐỒNG HỒ MINI THỜI GIAN THỰC & CHU KỲ NGÀY/ĐÊM -->
+      <div class="mini-clock-widget" title="Tự động đồng bộ Mặt Trời & Mặt Trăng theo giờ thực tế">
+        <span id="cycleIcon">☀️</span>
+        <span id="realTimeClock">12:00</span>
+        <button class="btn-cycle-toggle" onclick="toggleDayNightPreview()" title="Chuyển thử Ngày / Đêm">🌓</button>
+      </div>
+
+      <!-- THANH TIẾN ĐỘ CỘT DỌC BÊN MÉP TRÁI -->
+      <div class="vertical-progress-container" title="Tiến độ hoàn thành mục tiêu">
+        <span class="vp-percent" id="progressText">0%</span>
+        <div class="vp-track">
+          <div class="vp-fill" id="progressBar"></div>
+        </div>
+        <span class="vp-label">TIẾN ĐỘ</span>
+      </div>
+
+      <div class="ground-label">🖱️ Kéo chuột xoay 360° • Cuộn để Zoom ngắm rễ dưới hồ</div>
       <div id="tree3dContainer" style="width: 100%; height: 100%; cursor: grab;"></div>
     </div>
 
