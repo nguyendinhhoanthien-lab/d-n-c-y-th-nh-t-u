@@ -12,8 +12,8 @@
   <header>
     <div class="logo">🪻 Cây Tử Đằng 3D</div>
     <div class="tree-selector">
-      <select id="treeSelect" onchange="switchTree(this.value)"></select>
-      <button class="primary" onclick="openModal()">+ Trồng Cây Mới</button>
+      <select id="treeSelect"></select>
+      <button class="primary">+ Trồng Cây Mới</button>
     </div>
     <div class="streak-badge" title="Duy trì nhập quá trình hoặc hoàn thành nhánh mỗi ngày để giữ chuỗi!">
       <span class="streak-fire">🔥</span>
@@ -24,7 +24,7 @@
   <!-- MAIN WORKSPACE -->
   <main>
     <div class="canvas-container">
-      <!-- BẢNG THÔNG TIN GỌN Ở GÓC TRÊN TRÁI (KHÔNG CHE CÂY) -->
+      <!-- BẢNG THÔNG TIN GỌN Ở GÓC TRÊN TRÁI -->
       <div class="goal-overlay-compact">
         <h2 id="goalTitle">Mục tiêu của bạn</h2>
         <div class="goal-meta">
@@ -38,7 +38,7 @@
       <div class="mini-clock-widget" title="Tự động đồng bộ Mặt Trời & Mặt Trăng theo giờ thực tế">
         <span id="cycleIcon">☀️</span>
         <span id="realTimeClock">12:00</span>
-        <button class="btn-cycle-toggle" onclick="toggleDayNightPreview()" title="Chuyển thử Ngày / Đêm">🌓</button>
+        <button class="btn-cycle-toggle" title="Chuyển thử Ngày / Đêm">🌓</button>
       </div>
 
       <!-- THANH TIẾN ĐỘ CỘT DỌC BÊN MÉP TRÁI -->
@@ -62,8 +62,8 @@
           <span style="font-size: 0.78rem; color: #fbbf24;" id="rootCountBadge">0 lần</span>
         </h3>
         <div class="input-row">
-          <input type="text" id="rootInput" placeholder="VD: Học từ vựng 30 phút..." onkeydown="if(event.key==='Enter') addRootUI()" />
-          <button class="primary" onclick="addRootUI()">+ Rễ</button>
+          <input type="text" id="rootInput" placeholder="VD: Học từ vựng 30 phút..." />
+          <button class="primary">+ Rễ</button>
         </div>
         <ul class="item-list" id="rootList"></ul>
       </div>
@@ -74,8 +74,8 @@
           <span style="font-size: 0.78rem; color: #d8b4fe;" id="branchCountBadge">0/0</span>
         </h3>
         <div class="input-row">
-          <input type="text" id="branchInput" placeholder="VD: Thi thử đạt 6.5..." onkeydown="if(event.key==='Enter') addBranchUI()" />
-          <button class="primary" onclick="addBranchUI()">+ Nhánh</button>
+          <input type="text" id="branchInput" placeholder="VD: Thi thử đạt 6.5..." />
+          <button class="primary">+ Nhánh</button>
         </div>
         <ul class="item-list" id="branchList"></ul>
       </div>
@@ -84,9 +84,9 @@
         <h3>⚙️ Cài đặt thời gian mục tiêu</h3>
         <div class="form-group" style="margin-bottom: 8px;">
           <label>Hạn chót (Deadline):</label>
-          <input type="date" id="editDeadline" onchange="updateDeadline(this.value)" />
+          <input type="date" id="editDeadline" />
         </div>
-        <button class="btn-sm btn-danger" style="width: 100%;" onclick="deleteCurrentTree()">🗑️ Xóa cây hiện tại</button>
+        <button class="btn-sm btn-danger" style="width: 100%;">🗑️ Xóa cây hiện tại</button>
       </div>
     </aside>
   </main>
@@ -96,8 +96,8 @@
     <div class="cmd-log" id="cmdLog">Hệ thống 3D sẵn sàng. Gõ /help để xem danh sách lệnh nhanh!</div>
     <div class="cmd-input-wrap">
       <span class="cmd-prompt">TửĐằng3D &gt;</span>
-      <input type="text" id="cmdInput" placeholder="Nhập lệnh... VD: /re Đọc 20 trang sách  hoặc  /nhanh Hoàn thành bài tập 1" onkeydown="if(event.key==='Enter') handleCommand()" />
-      <button class="primary" onclick="handleCommand()">Gửi lệnh</button>
+      <input type="text" id="cmdInput" placeholder="Nhập lệnh... VD: /re Đọc 20 trang sách  hoặc  /nhanh Hoàn thành bài tập 1" />
+      <button class="primary">Gửi lệnh</button>
     </div>
     <div class="cmd-hints">
       Lệnh nhanh: <code>/cay Tên | Số_ngày</code> • <code>/re Nội dung quá trình</code> • <code>/nhanh Tên việc</code> • <code>/xong Tên việc</code> • <code>/help</code>
@@ -121,8 +121,8 @@
         <input type="date" id="newTreeEnd" />
       </div>
       <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px;">
-        <button onclick="closeModal()">Hủy</button>
-        <button class="primary" onclick="createTreeFromModal()">Bắt đầu trồng</button>
+        <button>Hủy</button>
+        <button class="primary">Bắt đầu trồng</button>
       </div>
     </div>
   </div>
@@ -131,8 +131,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 
-  <!-- Các module của ứng dụng -->
-  <script src="tree-renderer.js"></script>
-  <script src="app.js"></script>
+  <!-- Nhánh tổng duy nhất khởi chạy toàn bộ hệ thống -->
+  <script type="module" src="./js/main.js"></script>
 </body>
 </html>
