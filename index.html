@@ -19,6 +19,8 @@
         💎 Mục tiêu đời
       </button>
       <button id="toggleSoundBtn" title="Bật/tắt âm thanh gió, suối & chuông thiền">🔇 Âm thanh</button>
+      <button id="exportBackupBtn" title="Tải file sao lưu toàn bộ khu rừng (.json)">💾 Sao lưu</button>
+      <button id="importBackupBtn" title="Khôi phục khu rừng từ file (.json)">📂 Khôi phục</button>
     </div>
 
     <div class="streak-badge" title="Chuỗi ngày rèn luyện liên tục">
@@ -131,6 +133,11 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=10"></script>
+  <script type="module" src="js/main.js?v=12"></script>
+  <script type="module">
+    import { exportForestBackup, triggerImportForestBackup } from './js/core/backup-io.js?v=12';
+    document.getElementById('exportBackupBtn')?.addEventListener('click', exportForestBackup);
+    document.getElementById('importBackupBtn')?.addEventListener('click', () => triggerImportForestBackup());
+  </script>
 </body>
 </html>
