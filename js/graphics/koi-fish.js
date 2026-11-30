@@ -1,51 +1,40 @@
-// --- NHÁNH ĐỒ HỌA 5: ĐÀN CÁ KOI 3D ĐIÊU KHẮC & CƠ CHẾ XÁC SUẤT NHẢY MẶT HỒ ---
+// --- NHÁNH ĐỒ HỌA 5: ĐÀN 16 CÁ KOI 3D ĐIÊU KHẮC & XÁC SUẤT NHẢY MẶT HỒ ---
 
 const kois = [];
 const ripples = [];
-let jumpTimer = 3.0;
+let jumpTimer = 2.5;
 let onSplashCallback = null;
 
-// Tạo vân hoa văn loang nghệ thuật trên da cá Koi (Canvas Texture)
+// Tạo hoa văn loang nghệ thuật sắc nét trên da cá Koi
 function createKoiSkinTexture(baseHex, spotHex1, spotHex2 = null) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
 
-  // Màu nền da cá
   ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, 256, 128);
 
-  // Vẽ các mảng màu loang tự nhiên dọc sống lưng
+  // Các mảng màu loang lớn chạy dọc sống lưng
   ctx.fillStyle = spotHex1;
-  for (let i = 0; i < 5; i++) {
-    const cx = 35 + i * 44 + (Math.random() - 0.5) * 16;
-    const cy = 64 + (Math.random() - 0.5) * 28;
-    const rx = 18 + Math.random() * 14;
-    const ry = 14 + Math.random() * 12;
+  for (let i = 0; i < 4; i++) {
+    const cx = 40 + i * 52 + (Math.random() - 0.5) * 18;
+    const cy = 64 + (Math.random() - 0.5) * 24;
+    const rx = 24 + Math.random() * 14;
+    const ry = 20 + Math.random() * 14;
     ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, (Math.random() - 0.5) * 0.8, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, rx, ry, (Math.random() - 0.5) * 0.7, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Thêm điểm mực đen (Sumi) nếu là dòng Sanke / Showa
+  // Các đốm mực đen (Sumi)
   if (spotHex2) {
     ctx.fillStyle = spotHex2;
     for (let j = 0; j < 4; j++) {
-      const cx = 50 + j * 48 + (Math.random() - 0.5) * 20;
-      const cy = 64 + (Math.random() - 0.5) * 34;
+      const cx = 48 + j * 50 + (Math.random() - 0.5) * 22;
+      const cy = 64 + (Math.random() - 0.5) * 32;
       ctx.beginPath();
-      ctx.ellipse(cx, cy, 8 + Math.random() * 6, 6 + Math.random() * 5, Math.random(), 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  // Hiệu ứng ánh vảy mịn
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-  for (let x = 0; x < 256; x += 8) {
-    for (let y = 0; y < 128; y += 8) {
-      ctx.beginPath();
-      ctx.arc(x, y, 3, 0, Math.PI);
+      ctx.ellipse(cx, cy, 10 + Math.random() * 7, 8 + Math.random() * 6, Math.random(), 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -54,104 +43,106 @@ function createKoiSkinTexture(baseHex, spotHex1, spotHex2 = null) {
   return tex;
 }
 
-// Dựng hình khối 3D chi tiết của 1 chú cá Koi
+// Dựng khối 3D chi tiết của 1 chú cá Koi
 function createDetailedKoiMesh(skinTex, finColorHex) {
   const fishGroup = new THREE.Group();
 
-  // 1. Thân cá điêu khắc thuôn mượt (LatheGeometry từ đầu -> bụng -> cuống đuôi)
+  // 1. Thân cá thuôn chuẩn dáng cá chép Nhật
   const profile = [
-    new THREE.Vector2(0.001, 0.52),  // Chóp mũi
-    new THREE.Vector2(0.085, 0.46),  // Đầu
-    new THREE.Vector2(0.145, 0.32),  // Mang cá
-    new THREE.Vector2(0.165, 0.14),  // Phần bụng nở nhất
-    new THREE.Vector2(0.135, -0.08), // Thân giữa
-    new THREE.Vector2(0.085, -0.28), // Thân sau thuôn dần
-    new THREE.Vector2(0.042, -0.45), // Cuống đuôi
-    new THREE.Vector2(0.001, -0.48)
+    new THREE.Vector2(0.001, 0.62),  // Chóp mũi
+    new THREE.Vector2(0.11, 0.54),   // Đầu
+    new THREE.Vector2(0.185, 0.36),  // Mang cá
+    new THREE.Vector2(0.21, 0.14),   // Bụng nở
+    new THREE.Vector2(0.17, -0.12),  // Thân giữa
+    new THREE.Vector2(0.105, -0.35), // Thân sau
+    new THREE.Vector2(0.052, -0.55), // Cuống đuôi
+    new THREE.Vector2(0.001, -0.58)
   ];
-  const bodyGeo = new THREE.LatheGeometry(profile, 20);
-  bodyGeo.rotateZ(-Math.PI / 2); // Xoay đầu hướng về trục +X
-  bodyGeo.scale(1.0, 0.92, 0.72); // Hơi dẹt hai bên hông như cá thật
+  const bodyGeo = new THREE.LatheGeometry(profile, 22);
+  bodyGeo.rotateZ(-Math.PI / 2);
+  bodyGeo.scale(1.0, 0.9, 0.78);
 
   const bodyMat = new THREE.MeshStandardMaterial({
     map: skinTex,
-    roughness: 0.28,
-    metalness: 0.12
+    roughness: 0.25,
+    metalness: 0.15
   });
-  const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
-  fishGroup.add(bodyMesh);
+  fishGroup.add(new THREE.Mesh(bodyGeo, bodyMat));
 
-  // 2. Đôi mắt cá có con ngươi đen & viền vàng
-  const eyeGeo = new THREE.SphereGeometry(0.026, 8, 8);
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
-  const rimGeo = new THREE.SphereGeometry(0.032, 8, 8);
+  // 2. Đôi mắt & râu mép
+  const eyeGeo = new THREE.SphereGeometry(0.032, 8, 8);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x090d16 });
+  const rimGeo = new THREE.SphereGeometry(0.04, 8, 8);
   const rimMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
 
   [-1, 1].forEach(side => {
     const rim = new THREE.Mesh(rimGeo, rimMat);
-    rim.position.set(0.38, 0.035, side * 0.068);
+    rim.position.set(0.45, 0.045, side * 0.088);
     const eye = new THREE.Mesh(eyeGeo, eyeMat);
-    eye.position.set(0.388, 0.038, side * 0.072);
+    eye.position.set(0.46, 0.048, side * 0.094);
     fishGroup.add(rim, eye);
 
-    // Râu mép cá chép
-    const whiskerGeo = new THREE.CylinderGeometry(0.004, 0.001, 0.09, 4);
+    const whiskerGeo = new THREE.CylinderGeometry(0.006, 0.001, 0.12, 4);
     whiskerGeo.rotateZ(Math.PI / 3);
     const whisker = new THREE.Mesh(whiskerGeo, new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
-    whisker.position.set(0.47, -0.03, side * 0.045);
-    whisker.rotation.y = side * 0.4;
+    whisker.position.set(0.56, -0.035, side * 0.055);
+    whisker.rotation.y = side * 0.45;
     fishGroup.add(whisker);
   });
 
-  // Chất liệu vây lụa bán trong suốt
+  // Chất liệu vây lụa rực rỡ, phát sáng nhẹ dưới nước để dễ ngắm từ trên cao
   const finMat = new THREE.MeshStandardMaterial({
     color: finColorHex,
-    roughness: 0.4,
+    emissive: finColorHex,
+    emissiveIntensity: 0.15,
+    roughness: 0.35,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.88,
     side: THREE.DoubleSide
   });
 
-  // 3. Cặp vây ngực xòe hai bên
+  // 3. Cặp vây ngực to bản xòe rộng hai bên
   const pecShape = new THREE.Shape();
   pecShape.moveTo(0, 0);
-  pecShape.quadraticCurveTo(-0.08, 0.18, -0.24, 0.14);
-  pecShape.quadraticCurveTo(-0.22, 0.04, -0.06, -0.02);
+  pecShape.quadraticCurveTo(-0.10, 0.28, -0.32, 0.22);
+  pecShape.quadraticCurveTo(-0.28, 0.06, -0.08, -0.02);
   const pecGeo = new THREE.ShapeGeometry(pecShape);
   pecGeo.rotateX(Math.PI / 2);
 
   const leftFin = new THREE.Mesh(pecGeo, finMat);
-  leftFin.position.set(0.22, -0.04, 0.09);
-  leftFin.rotation.y = -0.25;
+  leftFin.position.set(0.26, -0.04, 0.12);
+  leftFin.rotation.y = -0.22;
 
   const rightFin = new THREE.Mesh(pecGeo, finMat);
   rightFin.scale.z = -1;
-  rightFin.position.set(0.22, -0.04, -0.09);
-  rightFin.rotation.y = 0.25;
+  rightFin.position.set(0.26, -0.04, -0.12);
+  rightFin.rotation.y = 0.22;
   fishGroup.add(leftFin, rightFin);
 
-  // 4. Vây lưng chạy dọc sống lưng
+  // 4. Vây lưng
   const dorsalShape = new THREE.Shape();
-  dorsalShape.moveTo(0.12, 0);
-  dorsalShape.quadraticCurveTo(-0.02, 0.14, -0.24, 0.09);
-  dorsalShape.lineTo(-0.22, 0);
-  const dorsalGeo = new THREE.ShapeGeometry(dorsalShape);
-  const dorsalFin = new THREE.Mesh(dorsalGeo, finMat);
-  dorsalFin.position.set(0, 0.12, 0);
+  dorsalShape.moveTo(0.15, 0);
+  dorsalShape.quadraticCurveTo(-0.04, 0.18, -0.30, 0.12);
+  dorsalShape.lineTo(-0.26, 0);
+  const dorsalFin = new THREE.Mesh(new THREE.ShapeGeometry(dorsalShape), finMat);
+  dorsalFin.position.set(0, 0.15, 0);
   fishGroup.add(dorsalFin);
 
-  // 5. Đuôi lụa xòe mềm mại (gắn vào khớp xoay để vẫy)
+  // 5. Đuôi lụa 2 tầng xòe rộng mềm mại
   const tailPivot = new THREE.Group();
-  tailPivot.position.set(-0.44, 0, 0);
+  tailPivot.position.set(-0.53, 0, 0);
 
   const tailShape = new THREE.Shape();
   tailShape.moveTo(0, 0.02);
-  tailShape.quadraticCurveTo(-0.18, 0.24, -0.38, 0.18);
-  tailShape.quadraticCurveTo(-0.30, 0.0, -0.36, -0.16);
-  tailShape.quadraticCurveTo(-0.16, -0.18, 0, -0.02);
+  tailShape.quadraticCurveTo(-0.22, 0.32, -0.48, 0.24);
+  tailShape.quadraticCurveTo(-0.36, 0.0, -0.46, -0.22);
+  tailShape.quadraticCurveTo(-0.20, -0.24, 0, -0.02);
   const tailGeo = new THREE.ShapeGeometry(tailShape);
-  const tailMesh = new THREE.Mesh(tailGeo, finMat);
-  tailPivot.add(tailMesh);
+
+  const tailMain = new THREE.Mesh(tailGeo, finMat);
+  const tailSpread = new THREE.Mesh(tailGeo, finMat);
+  tailSpread.rotation.x = 0.38; // Tạo độ phồng 3D cho đuôi khi nhìn từ trên xuống
+  tailPivot.add(tailMain, tailSpread);
   fishGroup.add(tailPivot);
 
   return { fishGroup, tailPivot, leftFin, rightFin };
@@ -159,26 +150,29 @@ function createDetailedKoiMesh(skinTex, finColorHex) {
 
 export function initKoiSchool(scene, onSplash) {
   onSplashCallback = onSplash;
-  const count = 8;
+  const count = 16; // ĐÀN 16 CON CÁ KOI
 
   const varieties = [
-    { tex: createKoiSkinTexture('#ffffff', '#ef4444'), fin: 0xffffff },            // Kohaku (Trắng đỏ)
-    { tex: createKoiSkinTexture('#ffffff', '#dc2626', '#1e293b'), fin: 0xf8fafc }, // Taisho Sanke (Trắng đỏ đen)
-    { tex: createKoiSkinTexture('#f59e0b', '#fef08a'), fin: 0xfde68a },            // Yamabuki Ogon (Vàng kim)
-    { tex: createKoiSkinTexture('#1e293b', '#ea580c', '#ffffff'), fin: 0xe2e8f0 }  // Showa Sanshoku (Đen đỏ trắng)
+    { tex: createKoiSkinTexture('#ffffff', '#ef4444'), fin: 0xffffff },            // Kohaku (Trắng tuyết - Đỏ cam)
+    { tex: createKoiSkinTexture('#ffffff', '#dc2626', '#0f172a'), fin: 0xf8fafc }, // Taisho Sanke (Trắng - Đỏ - Đen)
+    { tex: createKoiSkinTexture('#f59e0b', '#fef08a'), fin: 0xfde047 },            // Yamabuki Ogon (Vàng kim)
+    { tex: createKoiSkinTexture('#1e293b', '#f97316', '#ffffff'), fin: 0xfdba74 }, // Showa Sanshoku (Đen - Cam - Trắng)
+    { tex: createKoiSkinTexture('#93c5fd', '#ef4444', '#1e3a8a'), fin: 0xe0f2fe }  // Asagi (Xanh bạc - Đỏ)
   ];
 
   for (let i = 0; i < count; i++) {
     const v = varieties[i % varieties.length];
     const { fishGroup, tailPivot, leftFin, rightFin } = createDetailedKoiMesh(v.tex, v.fin);
 
-    // Kích thước cá lớn nhỏ tự nhiên
-    const scale = 0.85 + (i % 3) * 0.18;
+    // Kích thước đa dạng từ cá con (0.68) đến cá chép chúa (1.22)
+    const scale = 0.68 + (i % 5) * 0.135;
     fishGroup.scale.setScalar(scale);
 
-    const radius = 3.2 + (i % 4) * 1.45;
-    const angle = (i / count) * Math.PI * 2;
-    const baseDepth = -0.32 - (i % 3) * 0.2;
+    // Phân bố trên 5 vòng quỹ đạo quanh hồ để 16 con bơi thoáng, không đè lên nhau
+    const ring = i % 5;
+    const radius = 2.9 + ring * 1.45 + (Math.random() * 0.35);
+    const angle = (i / count) * Math.PI * 2 + ring * 0.4;
+    const baseDepth = -0.22 - (i % 3) * 0.16;
 
     scene.add(fishGroup);
     kois.push({
@@ -189,7 +183,7 @@ export function initKoiSchool(scene, onSplash) {
       angle,
       radius,
       baseDepth,
-      speed: (0.26 + Math.random() * 0.16) * (i % 2 === 0 ? 1 : -1),
+      speed: (0.22 + Math.random() * 0.18) * (ring % 2 === 0 ? 1 : -1),
       phase: Math.random() * Math.PI * 2,
       isJumping: false,
       jumpTime: 0,
@@ -200,7 +194,7 @@ export function initKoiSchool(scene, onSplash) {
 }
 
 function spawnWaterRipple(scene, x, z, isBig = false) {
-  const geo = new THREE.RingGeometry(0.15, 0.28, 32);
+  const geo = new THREE.RingGeometry(0.16, 0.30, 32);
   geo.rotateX(-Math.PI / 2);
   const mat = new THREE.MeshBasicMaterial({
     color: 0xe0f2fe,
@@ -220,27 +214,27 @@ function rollJumpProbability() {
 
   const roll = Math.random();
 
-  if (roll < 0.06) {
-    // [XÁC SUẤT HIẾM 6%]: CẢ ĐÀN CÁ CÙNG NHẢY LÊN MỘT LÚC!
+  if (roll < 0.07) {
+    // [XÁC SUẤT HIẾM 7%]: TOÀN BỘ 16 CON CÁ CÙNG NHẢY VỌT LÊN KHÔNG TRUNG!
     kois.forEach((fish, idx) => {
       fish.isJumping = true;
-      fish.jumpTime = -(idx * 0.04);
-      fish.jumpDuration = 1.45;
-      fish.jumpHeight = 2.4 + Math.random() * 0.7;
+      fish.jumpTime = -(idx * 0.035);
+      fish.jumpDuration = 1.5;
+      fish.jumpHeight = 2.5 + Math.random() * 0.8;
     });
-  } else if (roll < 0.28) {
-    // [XÁC SUẤT 22%]: Nhóm 3-4 con cùng nhảy
-    const groupSize = Math.min(idleKois.length, 3 + Math.floor(Math.random() * 2));
+  } else if (roll < 0.32) {
+    // [XÁC SUẤT 25%]: Bầy 4-6 con cùng nhảy nối đuôi nhau
+    const groupSize = Math.min(idleKois.length, 4 + Math.floor(Math.random() * 3));
     for (let i = 0; i < groupSize; i++) {
       const fish = idleKois[i];
       fish.isJumping = true;
-      fish.jumpTime = -(i * 0.12);
-      fish.jumpDuration = 1.25;
-      fish.jumpHeight = 1.7 + Math.random() * 0.5;
+      fish.jumpTime = -(i * 0.1);
+      fish.jumpDuration = 1.3;
+      fish.jumpHeight = 1.8 + Math.random() * 0.6;
     }
   } else {
-    // [XÁC SUẤT 72%]: 1-2 con cá lẻ nhảy lên
-    const singleCount = Math.min(idleKois.length, 1 + Math.floor(Math.random() * 2));
+    // [XÁC SUẤT 68%]: 1-3 con cá lẻ nhảy đớp bóng nước
+    const singleCount = Math.min(idleKois.length, 1 + Math.floor(Math.random() * 3));
     for (let i = 0; i < singleCount; i++) {
       const randIdx = Math.floor(Math.random() * idleKois.length);
       const fish = idleKois[randIdx];
@@ -248,7 +242,7 @@ function rollJumpProbability() {
         fish.isJumping = true;
         fish.jumpTime = 0;
         fish.jumpDuration = 1.15;
-        fish.jumpHeight = 1.4 + Math.random() * 0.5;
+        fish.jumpHeight = 1.4 + Math.random() * 0.55;
       }
     }
   }
@@ -260,7 +254,7 @@ export function animateKoiSchool(scene, dt, time) {
   jumpTimer -= dt;
   if (jumpTimer <= 0) {
     rollJumpProbability();
-    jumpTimer = 3.5 + Math.random() * 4.0;
+    jumpTimer = 3.0 + Math.random() * 3.8;
   }
 
   kois.forEach(fish => {
@@ -268,16 +262,14 @@ export function animateKoiSchool(scene, dt, time) {
     const x = Math.cos(fish.angle) * fish.radius;
     const z = Math.sin(fish.angle) * fish.radius;
 
-    // Uốn lượn thân cá mềm mại theo nhịp bơi
     const swimWave = Math.sin(time * 8 + fish.phase);
     const heading = fish.speed > 0 ? -fish.angle - Math.PI / 2 : -fish.angle + Math.PI / 2;
-    fish.mesh.rotation.y = heading + swimWave * 0.08;
+    fish.mesh.rotation.y = heading + swimWave * 0.09;
 
-    // Vẫy đuôi lụa và quạt vây ngực
-    const tailSpeed = fish.isJumping ? 24 : 9;
-    fish.tail.rotation.y = Math.sin(time * tailSpeed + fish.phase) * 0.45;
-    fish.leftFin.rotation.z = Math.sin(time * 6 + fish.phase) * 0.22;
-    fish.rightFin.rotation.z = -Math.sin(time * 6 + fish.phase) * 0.22;
+    const tailSpeed = fish.isJumping ? 25 : 9.5;
+    fish.tail.rotation.y = Math.sin(time * tailSpeed + fish.phase) * 0.48;
+    fish.leftFin.rotation.z = Math.sin(time * 6 + fish.phase) * 0.25;
+    fish.rightFin.rotation.z = -Math.sin(time * 6 + fish.phase) * 0.25;
 
     if (fish.isJumping) {
       const prevTime = fish.jumpTime;
