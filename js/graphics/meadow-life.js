@@ -1,4 +1,4 @@
-// --- NHÁNH ĐỒ HỌA 7: ĐÀN BÒ, CỪU (NÉ VẬT CẢN, NGỦ ĐÊM) & CÁNH HOA ĐỌNG ĐẤT ---
+// --- NHÁNH ĐỒ HỌA 7: ĐÀN BÒ, CỪU TỈ LỆ THẬT TRÊN ĐẢO 26M & CÁNH HOA RƠI ---
 
 const animals = [];
 const settledPetals = [];
@@ -7,7 +7,7 @@ let petalSpawnTimer = 0;
 
 function createCowMesh(scale = 1) {
   const cow = new THREE.Group();
-  const bodyPivot = new THREE.Group(); // Khớp thân để hạ thấp khi nằm ngủ
+  const bodyPivot = new THREE.Group();
   cow.add(bodyPivot);
 
   const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.75 });
@@ -100,7 +100,6 @@ function createSheepMesh(scale = 1) {
   return { mesh: sheep, bodyPivot, headPivot, legs, standBodyY: 0 };
 }
 
-// Tạo sprite chữ "zZ" nhỏ bay lên khi thú ngủ ban đêm
 function createSleepZSprite() {
   const canvas = document.createElement('canvas');
   canvas.width = 64;
@@ -113,27 +112,31 @@ function createSleepZSprite() {
   ctx.fillText('zZ', 32, 32);
   const mat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, opacity: 0.85 });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(0.32, 0.32, 1);
+  sprite.scale.set(0.45, 0.45, 1);
   return sprite;
 }
 
 export function initMeadowLife(scene) {
   animals.length = 0;
 
-  // Đặt vị trí ban đầu nằm hẳn ngoài vùng gốc cây và đá (bán kính >= 2.4m)
+  // Đàn bò & cừu tỉ lệ chuẩn ~1.3m-1.7m trên đảo 25.5m (cách gốc đại thụ > 9m)
   const herd = [
-    { type: 'cow', scale: 0.95, x: 2.7, z: 1.9 },
-    { type: 'cow', scale: 0.85, x: -2.9, z: 1.7 },
-    { type: 'cow', scale: 0.62, x: 2.2, z: 2.6 },
-    { type: 'sheep', scale: 0.95, x: -2.3, z: -2.3 },
-    { type: 'sheep', scale: 0.9, x: 2.8, z: -1.8 },
-    { type: 'sheep', scale: 0.72, x: -2.7, z: -1.6 },
-    { type: 'sheep', scale: 0.88, x: 0.4, z: 3.3 }
+    { type: 'cow', scale: 1.65, x: 11.5, z: 7.5 },
+    { type: 'cow', scale: 1.50, x: -12.8, z: 6.4 },
+    { type: 'cow', scale: 1.15, x: 9.2, z: 11.0 },
+    { type: 'sheep', scale: 1.55, x: -10.2, z: -9.8 },
+    { type: 'sheep', scale: 1.45, x: 12.4, z: -7.6 },
+    { type: 'sheep', scale: 1.20, x: -13.0, z: -5.5 },
+    { type: 'sheep', scale: 1.48, x: 2.5, z: 14.5 },
+    { type: 'sheep', scale: 1.40, x: -4.8, z: 16.2 },
+    { type: 'cow', scale: 1.55, x: 15.8, z: 2.4 }
   ];
+
+  const GROUND_Y = 1.1; // Mặt trên của đảo thảo nguyên mới
 
   herd.forEach(item => {
     const model = item.type === 'cow' ? createCowMesh(item.scale) : createSheepMesh(item.scale);
-    model.mesh.position.set(item.x, 0.24, item.z);
+    model.mesh.position.set(item.x, GROUND_Y, item.z);
     model.mesh.rotation.y = Math.random() * Math.PI * 2;
     scene.add(model.mesh);
 
@@ -148,14 +151,14 @@ export function initMeadowLife(scene) {
       targetZ: item.z,
       state: 'graze',
       stateTimer: 1 + Math.random() * 3,
-      speed: item.type === 'cow' ? 0.34 : 0.42,
+      speed: item.type === 'cow' ? 0.55 : 0.72,
       phase: Math.random() * Math.PI * 2
     });
   });
 }
 
 function spawnGroundPetal(scene) {
-  const petalGeo = new THREE.CircleGeometry(0.065 + Math.random() * 0.035, 6);
+  const petalGeo = new THREE.CircleGeometry(0.14 + Math.random() * 0.08, 6);
   petalGeo.rotateX(-Math.PI / 2);
 
   const colors = [0xd8b4fe, 0xe879f9, 0xf0abfc, 0xc084fc];
@@ -170,8 +173,8 @@ function spawnGroundPetal(scene) {
 
   const mesh = new THREE.Mesh(petalGeo, petalMat);
   const angle = Math.random() * Math.PI * 2;
-  const dist = 0.85 + Math.random() * 3.4;
-  mesh.position.set(Math.cos(angle) * dist, 0.255, Math.sin(angle) * dist);
+  const dist = 3.5 + Math.random() * 19.5;
+  mesh.position.set(Math.cos(angle) * dist, 1.13, Math.sin(angle) * dist);
   mesh.rotation.y = Math.random() * Math.PI * 2;
 
   scene.add(mesh);
@@ -183,38 +186,31 @@ function spawnGroundPetal(scene) {
 }
 
 export function animateMeadowLife(scene, dt, time, isNight = false) {
-  const MIN_SAFE_RADIUS = 2.15; // Vùng cấm quanh gốc cây & mỏm đá (cấm đi xuyên qua)
-  const MAX_ISLAND_RADIUS = 4.25; // Mé bờ cỏ đảo (cấm rơi xuống hồ)
+  const MIN_SAFE_RADIUS = 8.2;  // Né bộ rễ bạnh & mỏm đá quanh gốc đại thụ
+  const MAX_ISLAND_RADIUS = 23.2; // Giữ an toàn trong mép đảo 25.5m
 
   animals.forEach(a => {
-    // CHẾ ĐỘ BAN ĐÊM: Tất cả bò và cừu nằm rạp xuống thảm cỏ ngủ say!
     if (isNight) {
-      // Hạ thấp thân sát mặt cỏ, thu chân lại
       a.bodyPivot.position.y += (-0.16 - a.bodyPivot.position.y) * 4 * dt;
-      a.bodyPivot.rotation.x += (0.18 - a.bodyPivot.rotation.x) * 4 * dt; // Nằm nghiêng nhẹ
-      a.headPivot.rotation.z += (-0.52 - a.headPivot.rotation.z) * 4 * dt; // Gục đầu ngủ
+      a.bodyPivot.rotation.x += (0.18 - a.bodyPivot.rotation.x) * 4 * dt;
+      a.headPivot.rotation.z += (-0.52 - a.headPivot.rotation.z) * 4 * dt;
       a.headPivot.rotation.y = Math.sin(time * 1.2 + a.phase) * 0.08;
-      a.legs.forEach(leg => {
-        leg.visible = false; // Thu gọn chân dưới bụng khi nằm
-      });
+      a.legs.forEach(leg => (leg.visible = false));
 
-      // Nhịp thở phập phồng khi ngủ
       const breathe = 1 + Math.sin(time * 2.2 + a.phase) * 0.025;
       a.bodyPivot.scale.set(1, breathe, breathe);
 
-      // Hiện bong bóng "zZ" bay lên nhẹ nhàng
       a.zSprite.visible = true;
       const zCycle = (time * 0.45 + a.phase) % 1;
       a.zSprite.position.set(
-        a.mesh.position.x + Math.sin(time * 2 + a.phase) * 0.08,
-        a.mesh.position.y + 0.45 + zCycle * 0.55,
+        a.mesh.position.x + Math.sin(time * 2 + a.phase) * 0.12,
+        a.mesh.position.y + 0.75 + zCycle * 0.85,
         a.mesh.position.z
       );
       a.zSprite.material.opacity = Math.sin(zCycle * Math.PI) * 0.85;
       return;
     }
 
-    // CHẾ ĐỘ BAN NGÀY: Đứng dậy, đi dạo & gặm cỏ
     a.zSprite.visible = false;
     a.bodyPivot.position.y += (0 - a.bodyPivot.position.y) * 5 * dt;
     a.bodyPivot.rotation.x += (0 - a.bodyPivot.rotation.x) * 5 * dt;
@@ -230,13 +226,12 @@ export function animateMeadowLife(scene, dt, time, isNight = false) {
 
       if (a.stateTimer <= 0) {
         a.state = 'walk';
-        a.stateTimer = 2.5 + Math.random() * 3.5;
+        a.stateTimer = 3.0 + Math.random() * 4.5;
 
-        // Chọn điểm đến mới chỉ lệch góc tối đa 70 độ để không bao giờ băng ngang qua gốc cây ở tâm (0,0)
         const curAngle = Math.atan2(a.mesh.position.z, a.mesh.position.x);
         const deltaAngle = (Math.random() - 0.5) * 2.2;
         const nextAngle = curAngle + deltaAngle;
-        const nextR = MIN_SAFE_RADIUS + 0.2 + Math.random() * (MAX_ISLAND_RADIUS - MIN_SAFE_RADIUS - 0.3);
+        const nextR = MIN_SAFE_RADIUS + 0.8 + Math.random() * (MAX_ISLAND_RADIUS - MIN_SAFE_RADIUS - 1.2);
         a.targetX = Math.cos(nextAngle) * nextR;
         a.targetZ = Math.sin(nextAngle) * nextR;
       }
@@ -246,21 +241,18 @@ export function animateMeadowLife(scene, dt, time, isNight = false) {
       let vz = a.targetZ - a.mesh.position.z;
       const distToTarget = Math.sqrt(vx * vx + vz * vz);
 
-      if (distToTarget < 0.18 || a.stateTimer <= 0) {
+      if (distToTarget < 0.35 || a.stateTimer <= 0) {
         a.state = 'graze';
         a.stateTimer = 3.0 + Math.random() * 4.5;
       } else {
-        // Chuẩn hóa hướng tiến tới mục tiêu
         vx /= distToTarget;
         vz /= distToTarget;
 
-        // Lực đẩy né gốc cây & mỏm đá ở tâm (0, 0)
         const px = a.mesh.position.x;
         const pz = a.mesh.position.z;
         const distFromCenter = Math.sqrt(px * px + pz * pz);
 
-        if (distFromCenter < MIN_SAFE_RADIUS + 0.35) {
-          // Đẩy hướng ra ngoài & rẽ tiếp tuyến vòng quanh gốc cây
+        if (distFromCenter < MIN_SAFE_RADIUS + 1.2) {
           const nx = px / (distFromCenter || 1);
           const nz = pz / (distFromCenter || 1);
           vx += nx * 1.6 - nz * 0.6;
@@ -274,7 +266,6 @@ export function animateMeadowLife(scene, dt, time, isNight = false) {
         const nextZ = pz + vz * a.speed * dt;
         const nextR = Math.sqrt(nextX * nextX + nextZ * nextZ);
 
-        // Chỉ bước tiếp nếu nằm trong vành đai an toàn [MIN_SAFE_RADIUS, MAX_ISLAND_RADIUS]
         if (nextR >= MIN_SAFE_RADIUS && nextR <= MAX_ISLAND_RADIUS) {
           a.mesh.rotation.y = Math.atan2(-vz, vx);
           a.mesh.position.x = nextX;
@@ -292,11 +283,10 @@ export function animateMeadowLife(scene, dt, time, isNight = false) {
     }
   });
 
-  // Cánh hoa rơi đọng trên thảm cỏ rồi mờ dần
   petalSpawnTimer -= dt;
-  if (petalSpawnTimer <= 0 && settledPetals.length < 160) {
+  if (petalSpawnTimer <= 0 && settledPetals.length < 220) {
     spawnGroundPetal(scene);
-    petalSpawnTimer = 0.12;
+    petalSpawnTimer = 0.08;
   }
 
   for (let i = settledPetals.length - 1; i >= 0; i--) {
