@@ -7,7 +7,8 @@ import {
   createTree,
   addRoot,
   addBranch,
-  toggleBranch
+  toggleBranch,
+  addMilestone
 } from './state.js';
 
 export function executeCommand(rawInput) {
@@ -19,7 +20,7 @@ export function executeCommand(rawInput) {
   const arg = parts.slice(1).join(' ').trim();
 
   if (cmd === '/help') {
-    return 'Lệnh: /cay Tên | Số_ngày  •  /re Nội dung  •  /nhanh Tên việc  •  /xong Tên việc (hoặc số thứ tự)';
+    return 'Lệnh: /cay Tên | Ngày  •  /re Quá trình  •  /nhanh Mục tiêu  •  /moc Số_cành | Mốc nhỏ  •  /xong Số_cành';
   }
 
   if (cmd === '/cay') {
@@ -38,9 +39,31 @@ export function executeCommand(rawInput) {
   }
 
   if (cmd === '/nhanh') {
-    if (!arg) return '⚠️ Cú pháp: /nhanh Tên công việc cần làm';
+    if (!arg) return '⚠️ Cú pháp: /nhanh Tên mục tiêu lớn (cành chính)';
     const branch = addBranch(arg);
-    return `🌿 Đã vươn thêm nhánh Tử Đằng mới: "${branch.text}"`;
+    return `🌳 Đã vươn thêm cành mục tiêu lớn: "${branch.text}"`;
+  }
+
+  if (cmd === '/moc') {
+    if (!arg || !arg.includes('|')) {
+      return '⚠️ Cú pháp: /moc Số_thứ_tự_cành | Tên mốc thành tựu (VD: /moc 1 | Hoàn thành chương 1)';
+    }
+    const [branchRef, ...rest] = arg.split('|');
+    const milestoneText = rest.join('|').trim();
+    const tree = getActiveTree();
+    const idx = parseInt(branchRef.trim()) - 1;
+    let targetBranch = null;
+
+    if (!isNaN(idx) && tree.branches[idx]) {
+      targetBranch = tree.branches[idx];
+    } else {
+      targetBranch = tree.branches.find(b => b.text.toLowerCase().includes(branchRef.trim().toLowerCase()));
+    }
+
+    if (!targetBranch) return `❌ Không tìm thấy cành mục tiêu "${branchRef.trim()}"`;
+    const res = addMilestone(targetBranch.id, milestoneText);
+    if (!res) return '⚠️ Vui lòng nhập nội dung mốc thành tựu!';
+    return `🌱 Đã đâm chồi nhánh con "${res.milestone.text}" trên cành "${targetBranch.text}"!`;
   }
 
   if (cmd === '/xong') {
@@ -59,7 +82,7 @@ export function executeCommand(rawInput) {
     if (target.done) return `ℹ️ Nhánh "${target.text}" đã nở hoa hoàn thành trước đó rồi.`;
 
     toggleBranch(target.id);
-    return `🪻 Tuyệt vời! Nhánh "${target.text}" đã nở rộ chùm hoa Tử Đằng!`;
+    return `🪻 Tuyệt vời! Cành "${target.text}" đã nở rộ chùm hoa Tử Đằng!`;
   }
 
   if (!raw.startsWith('/')) {
