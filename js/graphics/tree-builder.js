@@ -1,4 +1,6 @@
-// --- NHÁNH ĐỒ HỌA 3: CÂY TỬ ĐẰNG CỔ THỤ, RỄ CỌC CẢ ĐỜI & HỆ NHÁNH RỄ THUÔN NHỌN ---
+// --- NHÁNH ĐỒ HỌA 3: RỄ CỌC CẢ ĐỜI + THÂN CÂY CỔ THỤ XOẮN BỆN THUÔN NHỌN & VÂN VỎ GỖ ---
+
+import { getBarkTextures } from './noise.js';
 
 const LIFE_GOAL_STORAGE_KEY = 'wisteria_life_goal_v1';
 
@@ -15,8 +17,8 @@ export function setLifeGoalText(newText) {
   return getLifeGoalText();
 }
 
-// Dựng ống rễ thuôn nhọn tự nhiên từ gốc to -> ngọn nhọn (Tapered Tube Geometry)
-function createTaperedRootMesh(curve, radiusStart, radiusEnd, tubularSegments, radialSegments, material) {
+// Dựng ống hữu cơ thuôn nhọn tự nhiên từ gốc to -> ngọn nhỏ (Tapered Tube Geometry)
+function createTaperedTubeMesh(curve, radiusStart, radiusEnd, tubularSegments, radialSegments, material, power = 0.72) {
   const geo = new THREE.TubeGeometry(curve, tubularSegments, 1, radialSegments, false);
   const pos = geo.attributes.position;
   const v = new THREE.Vector3();
@@ -27,7 +29,7 @@ function createTaperedRootMesh(curve, radiusStart, radiusEnd, tubularSegments, r
 
   for (let i = 0; i < ringCount; i++) {
     const t = i / tubularSegments;
-    const radiusAtT = radiusStart * Math.pow(1 - t, 0.72) + radiusEnd * t;
+    const radiusAtT = radiusStart * Math.pow(1 - t, power) + radiusEnd * t;
     curve.getPointAt(t, center);
 
     for (let j = 0; j < vertsPerRing; j++) {
@@ -85,7 +87,9 @@ function createLifeGoalPlaque(text) {
   return sprite;
 }
 
-// 1. BỘ RỄ CỌC CẢ ĐỜI & HỆ NHÁNH RỄ PHÂN CẤP THUÔN NHỌN
+// =========================================================================
+// PHẦN 1: BỘ RỄ CỌC CẢ ĐỜI & HỆ NHÁNH RỄ PHÂN CẤP THUÔN NHỌN DƯỚI LÒNG HỒ
+// =========================================================================
 function buildRootSystem(treeGroup, rootCount) {
   const rootGroup = new THREE.Group();
 
@@ -103,7 +107,6 @@ function buildRootSystem(treeGroup, rootCount) {
     roughness: 0.85
   });
 
-  // Rễ Cọc Trung Tâm (Mục tiêu cả đời)
   const tapDepth = Math.min(11.5, 5.2 + rootCount * 0.28);
   const tapCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 0.2, 0),
@@ -112,7 +115,7 @@ function buildRootSystem(treeGroup, rootCount) {
     new THREE.Vector3(0, -tapDepth, 0)
   ]);
 
-  rootGroup.add(createTaperedRootMesh(tapCurve, 0.56, 0.03, 28, 12, taprootMat));
+  rootGroup.add(createTaperedTubeMesh(tapCurve, 0.62, 0.03, 28, 12, taprootMat));
 
   const coreGlow = new THREE.Mesh(
     new THREE.CylinderGeometry(0.06, 0.01, tapDepth * 0.85, 8),
@@ -125,7 +128,6 @@ function buildRootSystem(treeGroup, rootCount) {
   lifePlaque.position.set(0, -tapDepth * 0.52, 1.35);
   rootGroup.add(lifePlaque);
 
-  // Các Nhánh Rễ Cấp 1 & Cấp 2 tỏa ra từ Rễ Cọc
   const lateralCount = Math.min(14, Math.max(5, 4 + Math.floor(rootCount * 0.65)));
 
   for (let i = 0; i < lateralCount; i++) {
@@ -151,7 +153,7 @@ function buildRootSystem(treeGroup, rootCount) {
     ]);
 
     const startRad = 0.22 * (1 - startT * 0.45);
-    rootGroup.add(createTaperedRootMesh(latCurve, startRad, 0.015, 18, 8, lateralRootMat));
+    rootGroup.add(createTaperedTubeMesh(latCurve, startRad, 0.015, 18, 8, lateralRootMat));
 
     const subBranchCount = rootCount >= 6 ? 2 : 1;
     for (let s = 0; s < subBranchCount; s++) {
@@ -175,11 +177,87 @@ function buildRootSystem(treeGroup, rootCount) {
         )
       ]);
 
-      rootGroup.add(createTaperedRootMesh(subCurve, startRad * 0.48, 0.006, 12, 6, fineRootMat));
+      rootGroup.add(createTaperedTubeMesh(subCurve, startRad * 0.48, 0.006, 12, 6, fineRootMat));
     }
   }
 
   treeGroup.add(rootGroup);
+}
+
+// =========================================================================
+// PHẦN 2: THÂN CÂY CỔ THỤ XOẮN BỆN THUÔN TỰ NHIÊN & VÂN VỎ GỖ SẦN SÙI
+// =========================================================================
+function buildAncientTrunk(treeGroup, rootCount, barkMat, vineBarkMat) {
+  const trunkH = 3.7 + Math.min(1.0, rootCount * 0.04);
+
+  // 1. Trục thân chính uốn lượn cổ thụ: Gốc to bạnh (0.72) -> Thon dần lên ngọn (0.22)
+  const mainTrunkCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.18, -0.05, 0.12),
+    new THREE.Vector3(-0.46, trunkH * 0.34, 0.24),
+    new THREE.Vector3(-0.14, trunkH * 0.72, 0.04),
+    new THREE.Vector3(0.14, trunkH, -0.05)
+  ]);
+
+  const mainTrunk = createTaperedTubeMesh(mainTrunkCurve, 0.72, 0.22, 32, 16, barkMat, 0.65);
+  mainTrunk.castShadow = true;
+  mainTrunk.receiveShadow = true;
+  treeGroup.add(mainTrunk);
+
+  // 2. 5 Rễ bạnh cổ thụ nổi gồ quanh gốc cây (bám chặt mặt thảo nguyên & nối xuống rễ dưới hồ)
+  const buttressCount = 5;
+  for (let b = 0; b < buttressCount; b++) {
+    const angle = (b / buttressCount) * Math.PI * 2 + 0.35;
+    const spread = 1.15 + (b % 2) * 0.28;
+    const startH = 0.85 + (b % 3) * 0.22;
+
+    const buttressCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(Math.cos(angle) * 0.32, startH, Math.sin(angle) * 0.32),
+      new THREE.Vector3(Math.cos(angle + 0.12) * (spread * 0.68), startH * 0.32, Math.sin(angle + 0.12) * (spread * 0.68)),
+      new THREE.Vector3(Math.cos(angle + 0.2) * spread, -0.18, Math.sin(angle + 0.2) * spread)
+    ]);
+
+    const buttressMesh = createTaperedTubeMesh(buttressCurve, 0.28, 0.06, 16, 10, barkMat, 0.75);
+    buttressMesh.castShadow = true;
+    buttressMesh.receiveShadow = true;
+    treeGroup.add(buttressMesh);
+  }
+
+  // 3. 5 Dây leo Tử Đằng già xoắn bện quanh thân chính (thuôn dần từ gốc 0.21 -> ngọn 0.06)
+  const vineCount = 5;
+  for (let v = 0; v < vineCount; v++) {
+    const vinePts = [];
+    const baseOffset = (v / vineCount) * Math.PI * 2;
+    const radiusFoot = 0.76 + (v % 2) * 0.16;
+
+    for (let s = 0; s <= 24; s++) {
+      const t = s / 24;
+      const corePt = mainTrunkCurve.getPointAt(t);
+      const twistAngle = baseOffset + t * Math.PI * 2.6;
+      const r = radiusFoot * Math.pow(1 - t, 0.68);
+      vinePts.push(new THREE.Vector3(
+        corePt.x + Math.cos(twistAngle) * r,
+        corePt.y,
+        corePt.z + Math.sin(twistAngle) * r
+      ));
+    }
+
+    const vineCurve = new THREE.CatmullRomCurve3(vinePts);
+    const startRadius = 0.21 - (v % 3) * 0.02;
+    const vineMesh = createTaperedTubeMesh(
+      vineCurve,
+      startRadius,
+      0.055,
+      28,
+      10,
+      v % 2 === 0 ? barkMat : vineBarkMat,
+      0.7
+    );
+    vineMesh.castShadow = true;
+    vineMesh.receiveShadow = true;
+    treeGroup.add(vineMesh);
+  }
+
+  return { trunkH, mainTrunkCurve };
 }
 
 export function buildWisteriaTree(treeGroup, tree) {
@@ -193,49 +271,29 @@ export function buildWisteriaTree(treeGroup, tree) {
   const doneBranches = tree.branches.filter(b => b.done).length;
   const completionRatio = totalBranches === 0 ? 0.35 : Math.max(0.25, doneBranches / totalBranches);
 
-  const barkMat = new THREE.MeshStandardMaterial({ color: 0x3b281e, roughness: 0.94, metalness: 0.04 });
-  const vineBarkMat = new THREE.MeshStandardMaterial({ color: 0x4a3525, roughness: 0.88 });
+  // Vật liệu vỏ gỗ cổ thụ có vân nổi sần sùi (Bump Map từ noise.js)
+  const barkTex = getBarkTextures();
+  const barkMat = new THREE.MeshStandardMaterial({
+    color: 0x5c3d2e,
+    map: barkTex.map,
+    bumpMap: barkTex.bumpMap,
+    bumpScale: 0.06,
+    roughness: 0.92,
+    metalness: 0.04
+  });
+  const vineBarkMat = new THREE.MeshStandardMaterial({
+    color: 0x6f4e37,
+    map: barkTex.map,
+    bumpMap: barkTex.bumpMap,
+    bumpScale: 0.045,
+    roughness: 0.88
+  });
 
-  // Dựng Bộ Rễ Cọc & Nhánh Rễ dưới lòng hồ
+  // PHẦN 1: Bộ Rễ Cọc & Nhánh Rễ dưới lòng hồ
   buildRootSystem(treeGroup, rootCount);
 
-  // 2. THÂN CỔ THỤ XOẮN BỆN GÂN GUỐC
-  const trunkH = 3.6 + Math.min(1.0, rootCount * 0.04);
-
-  const mainTrunkCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.25, 0, 0.15),
-    new THREE.Vector3(-0.45, trunkH * 0.35, 0.25),
-    new THREE.Vector3(-0.15, trunkH * 0.72, 0.05),
-    new THREE.Vector3(0.15, trunkH, -0.05)
-  ]);
-  const mainTrunk = new THREE.Mesh(new THREE.TubeGeometry(mainTrunkCurve, 24, 0.46, 12, false), barkMat);
-  mainTrunk.castShadow = true;
-  mainTrunk.receiveShadow = true;
-  treeGroup.add(mainTrunk);
-
-  for (let v = 0; v < 4; v++) {
-    const vinePts = [];
-    const baseOffset = (v / 4) * Math.PI * 2;
-    const radiusFoot = 0.68 + (v % 2) * 0.15;
-    for (let s = 0; s <= 16; s++) {
-      const t = s / 16;
-      const corePt = mainTrunkCurve.getPointAt(t);
-      const twistAngle = baseOffset + t * Math.PI * 2.4;
-      const r = radiusFoot * (1 - t * 0.52);
-      vinePts.push(new THREE.Vector3(
-        corePt.x + Math.cos(twistAngle) * r,
-        corePt.y,
-        corePt.z + Math.sin(twistAngle) * r
-      ));
-    }
-    const vineCurve = new THREE.CatmullRomCurve3(vinePts);
-    const vineMesh = new THREE.Mesh(
-      new THREE.TubeGeometry(vineCurve, 24, 0.14 - v * 0.012, 8, false),
-      v % 2 === 0 ? barkMat : vineBarkMat
-    );
-    vineMesh.castShadow = true;
-    treeGroup.add(vineMesh);
-  }
+  // PHẦN 2: Thân cổ thụ xoắn bện thuôn tự nhiên & rễ bạnh
+  const { trunkH, mainTrunkCurve } = buildAncientTrunk(treeGroup, rootCount, barkMat, vineBarkMat);
 
   // 3. MÁI VÒM CÀNH XÒE RỘNG
   const canopyRadius = 4.6 + completionRatio * 2.2;
@@ -253,7 +311,7 @@ export function buildWisteriaTree(treeGroup, tree) {
       new THREE.Vector3(Math.cos(angle + 0.12) * reach, archY - 0.15, Math.sin(angle + 0.12) * reach)
     ]);
 
-    const limbMesh = new THREE.Mesh(new THREE.TubeGeometry(limbCurve, 16, 0.11, 7, false), barkMat);
+    const limbMesh = createTaperedTubeMesh(limbCurve, 0.15, 0.035, 16, 8, barkMat);
     limbMesh.castShadow = true;
     treeGroup.add(limbMesh);
 
@@ -263,7 +321,7 @@ export function buildWisteriaTree(treeGroup, tree) {
       midPt,
       new THREE.Vector3(Math.cos(subAngle) * (reach * 0.85), archY + 0.1, Math.sin(subAngle) * (reach * 0.85))
     ]);
-    treeGroup.add(new THREE.Mesh(new THREE.TubeGeometry(subCurve, 10, 0.065, 6, false), vineBarkMat));
+    treeGroup.add(createTaperedTubeMesh(subCurve, 0.08, 0.02, 10, 6, vineBarkMat));
   }
 
   // 4. BIỂN RÈM HOA TỬ ĐẰNG BUÔNG RỦ
