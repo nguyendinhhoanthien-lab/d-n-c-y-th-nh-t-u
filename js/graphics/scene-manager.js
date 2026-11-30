@@ -7,7 +7,7 @@ import {
   updateDayNightCycle,
   toggleDayNightPreview as toggleEnvCycle,
   animateEnvironment
-} from './environment.js?v=4';
+} from './environment.js?v=5';
 import {
   buildWisteriaTree,
   flowerClusters,
