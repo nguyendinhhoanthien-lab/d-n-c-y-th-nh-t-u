@@ -1,258 +1,514 @@
-// --- MODULE: VẼ ĐỒ HỌA SVG CÂY HOA TỬ ĐẰNG ---
+// --- MODULE: MÔ HÌNH CÂY TỬ ĐẰNG 3D SIÊU THỰC (~75% REALISM) ---
 
-function createWisteriaRaceme(svg, x, y, length, scale, delaySec) {
-  const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-  group.setAttribute('class', 'wisteria-cluster');
-  group.style.animationDelay = `${delaySec}s`;
+let scene, camera, renderer, controls, treeGroup;
+let fallingPetals, fireflies;
+let barkTextureCache = null;
+let is3DInitialized = false;
+const flowerClusters = [];
 
-  const stem = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-  stem.setAttribute('x1', x);
-  stem.setAttribute('y1', y);
-  stem.setAttribute('x2', x);
-  stem.setAttribute('y2', y + length);
-  stem.setAttribute('stroke', '#86efac');
-  stem.setAttribute('stroke-width', '1.2');
-  group.appendChild(stem);
+function getBarkTextures() {
+  if (barkTextureCache) return barkTextureCache;
 
-  const colors = ['#7e22ce', '#9333ea', '#a855f7', '#c084fc', '#d8b4fe', '#f0abfc', '#f5d0fe'];
-  const steps = Math.floor(length / 6);
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
 
-  for (let s = 0; s < steps; s++) {
-    const progress = s / steps;
-    const cy = y + 4 + s * 6;
-    const spread = (1 - progress * 0.75) * 9 * scale;
-    const radius = (1 - progress * 0.5) * 4.2 * scale;
-    const colorIdx = Math.min(colors.length - 1, Math.floor(progress * colors.length));
+  ctx.fillStyle = '#3b261d';
+  ctx.fillRect(0, 0, 512, 512);
 
-    [-1, 0, 1].forEach((offset, idx) => {
-      if (progress > 0.75 && offset !== 0) return;
-      const cx = x + offset * spread * (idx === 1 ? 0 : 0.85) + (s % 2 === 0 ? 1.5 : -1.5);
-      const petal = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      petal.setAttribute('cx', cx);
-      petal.setAttribute('cy', cy);
-      petal.setAttribute('r', Math.max(1.8, radius));
-      petal.setAttribute('fill', colors[colorIdx]);
-      petal.setAttribute('opacity', 0.92 - progress * 0.15);
-      group.appendChild(petal);
-    });
+  for (let i = 0; i < 4500; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    const w = 1 + Math.random() * 3;
+    const h = 15 + Math.random() * 55;
+    const shade = Math.random();
+
+    if (shade > 0.6) {
+      ctx.fillStyle = 'rgba(93, 64, 55, 0.35)';
+    } else if (shade > 0.25) {
+      ctx.fillStyle = 'rgba(28, 16, 11, 0.45)';
+    } else {
+      ctx.fillStyle = 'rgba(121, 85, 72, 0.2)';
+    }
+    ctx.fillRect(x, y, w, h);
   }
 
-  svg.appendChild(group);
+  const map = new THREE.CanvasTexture(canvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(2, 4);
+
+  barkTextureCache = { map, bumpMap: map };
+  return barkTextureCache;
+}
+
+function init3DScene() {
+  const container = document.getElementById('tree3dContainer');
+  if (!container) return;
+
+  scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x110e1f, 0.016);
+
+  const width = container.clientWidth || 800;
+  const height = container.clientHeight || 600;
+  camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 1000);
+  camera.position.set(0, 3.5, 25);
+
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setSize(width, height);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  container.innerHTML = '';
+  container.appendChild(renderer.domElement);
+
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.05;
+  controls.minDistance = 7;
+  controls.maxDistance = 48;
+  controls.target.set(0, 0.5, 0);
+
+  const ambientLight = new THREE.AmbientLight(0xc4b5fd, 0.55);
+  scene.add(ambientLight);
+
+  const moonLight = new THREE.DirectionalLight(0xf5d0fe, 1.3);
+  moonLight.position.set(12, 24, 14);
+  moonLight.castShadow = true;
+  moonLight.shadow.mapSize.width = 1024;
+  moonLight.shadow.mapSize.height = 1024;
+  scene.add(moonLight);
+
+  const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.5);
+  rimLight.position.set(-14, 10, -12);
+  scene.add(rimLight);
+
+  const earthLight = new THREE.PointLight(0xf59e0b, 1.5, 26);
+  earthLight.position.set(0, -6, 3);
+  scene.add(earthLight);
+
+  const surfaceGeo = new THREE.CylinderGeometry(9.6, 9.6, 0.12, 64);
+  const surfaceMat = new THREE.MeshStandardMaterial({
+    color: 0x291d18,
+    roughness: 0.9,
+    transparent: true,
+    opacity: 0.65
+  });
+  const surfaceDisc = new THREE.Mesh(surfaceGeo, surfaceMat);
+  surfaceDisc.receiveShadow = true;
+  scene.add(surfaceDisc);
+
+  const ringGeo = new THREE.RingGeometry(9.55, 9.68, 64);
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0xd8b4fe,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.35
+  });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.07;
+  scene.add(ring);
+
+  treeGroup = new THREE.Group();
+  scene.add(treeGroup);
+
+  createFallingPetalsAndFireflies();
+
+  window.addEventListener('resize', () => {
+    if (!container) return;
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  });
+
+  is3DInitialized = true;
+  animate3D();
+}
+
+function createFallingPetalsAndFireflies() {
+  const petalCount = 160;
+  const pPos = new Float32Array(petalCount * 3);
+  for (let i = 0; i < petalCount * 3; i += 3) {
+    pPos[i] = (Math.random() - 0.5) * 18;
+    pPos[i + 1] = Math.random() * 11;
+    pPos[i + 2] = (Math.random() - 0.5) * 18;
+  }
+  const pGeo = new THREE.BufferGeometry();
+  pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+  const pMat = new THREE.PointsMaterial({
+    color: 0xf0abfc,
+    size: 0.16,
+    transparent: true,
+    opacity: 0.85
+  });
+  fallingPetals = new THREE.Points(pGeo, pMat);
+  scene.add(fallingPetals);
+
+  const ffCount = 80;
+  const fPos = new Float32Array(ffCount * 3);
+  for (let i = 0; i < ffCount * 3; i += 3) {
+    fPos[i] = (Math.random() - 0.5) * 20;
+    fPos[i + 1] = (Math.random() - 0.5) * 16;
+    fPos[i + 2] = (Math.random() - 0.5) * 20;
+  }
+  const fGeo = new THREE.BufferGeometry();
+  fGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
+  const fMat = new THREE.PointsMaterial({
+    color: 0xfde047,
+    size: 0.14,
+    transparent: true,
+    opacity: 0.75
+  });
+  fireflies = new THREE.Points(fGeo, fMat);
+  scene.add(fireflies);
+}
+
+function createOrganicTube(points, radiusStart, radiusEnd, material, tubularSegments = 24, radialSegments = 10, gnarl = 0.04) {
+  const curve = new THREE.CatmullRomCurve3(points);
+  const geo = new THREE.TubeGeometry(curve, tubularSegments, 1, radialSegments, false);
+  const pos = geo.attributes.position;
+  const v = new THREE.Vector3();
+  const c = new THREE.Vector3();
+
+  for (let i = 0; i < pos.count; i++) {
+    const segIdx = Math.floor(i / (radialSegments + 1));
+    const radIdx = i % (radialSegments + 1);
+    const t = segIdx / tubularSegments;
+
+    const twist = Math.sin(t * 14 + radIdx * 1.5) * gnarl * (1 - t * 0.5);
+    const radius = Math.max(0.01, radiusStart * (1 - t) + radiusEnd * t + twist);
+
+    curve.getPointAt(Math.min(1, t), c);
+    v.fromBufferAttribute(pos, i).sub(c).multiplyScalar(radius).add(c);
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function createPinnateLeafCluster(x, y, z, isDone, scale = 1) {
+  const leafGroup = new THREE.Group();
+  leafGroup.position.set(x, y, z);
+
+  const leafletGeo = new THREE.SphereGeometry(0.18 * scale, 6, 6);
+  leafletGeo.scale(1.6, 0.25, 0.7);
+
+  const leafMat = new THREE.MeshStandardMaterial({
+    color: isDone ? 0x10b981 : 0x475569,
+    emissive: isDone ? 0x064e3b : 0x000000,
+    emissiveIntensity: 0.25,
+    roughness: 0.6,
+    transparent: true,
+    opacity: isDone ? 0.92 : 0.45
+  });
+
+  for (let b = 0; b < 3; b++) {
+    const branchAngle = (b - 1) * 0.7 + (Math.random() - 0.5) * 0.3;
+    const subTwig = new THREE.Group();
+    subTwig.rotation.y = branchAngle;
+    subTwig.rotation.z = -0.25;
+
+    for (let pair = 0; pair < 4; pair++) {
+      const dist = (pair + 1) * 0.28 * scale;
+      const pairScale = 1 - pair * 0.14;
+
+      [-1, 1].forEach(side => {
+        const leaflet = new THREE.Mesh(leafletGeo, leafMat);
+        leaflet.position.set(dist, 0, side * 0.22 * scale);
+        leaflet.rotation.y = side * 0.5;
+        leaflet.scale.setScalar(pairScale);
+        subTwig.add(leaflet);
+      });
+    }
+    leafGroup.add(subTwig);
+  }
+
+  return leafGroup;
+}
+
+function createDetailedWisteriaRaceme(x, y, z, length = 2.6) {
+  const cluster = new THREE.Group();
+  cluster.position.set(x, y, z);
+
+  const stemGeo = new THREE.CylinderGeometry(0.015, 0.008, length, 6);
+  const stemMat = new THREE.MeshBasicMaterial({ color: 0x86efac });
+  const stem = new THREE.Mesh(stemGeo, stemMat);
+  stem.position.y = -length / 2;
+  cluster.add(stem);
+
+  const palette = [
+    0x6b21a8, 0x7e22ce, 0x9333ea, 0xa855f7,
+    0xc084fc, 0xd8b4fe, 0xe879f9, 0xf5d0fe
+  ];
+
+  const floretCount = 38;
+  const petalGeo = new THREE.DodecahedronGeometry(0.14, 1);
+  petalGeo.scale(1.1, 1.45, 0.85);
+
+  for (let i = 0; i < floretCount; i++) {
+    const progress = i / floretCount;
+    const py = -progress * length;
+
+    const maxRadius = Math.sin(Math.min(1, progress * 1.4) * Math.PI * 0.65) * 0.42 * (1 - progress * 0.65);
+    const angle = i * 2.39996;
+
+    const px = Math.cos(angle) * maxRadius;
+    const pz = Math.sin(angle) * maxRadius;
+    const size = (1 - progress * 0.48) * 1.05;
+
+    const colorIdx = Math.min(palette.length - 1, Math.floor(progress * palette.length));
+    const mat = new THREE.MeshPhongMaterial({
+      color: palette[colorIdx],
+      emissive: 0x4c1d95,
+      emissiveIntensity: 0.3,
+      shininess: 75,
+      specular: 0xfdf4ff
+    });
+
+    const floret = new THREE.Mesh(petalGeo, mat);
+    floret.position.set(px, py, pz);
+    floret.rotation.set(Math.random() * 0.5, angle, Math.random() * 0.5);
+    floret.scale.setScalar(size);
+    cluster.add(floret);
+  }
+
+  flowerClusters.push({ mesh: cluster, phase: Math.random() * Math.PI * 2 });
+  return cluster;
+}
+
+function createTextSprite(text, isDone) {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = 512;
+  canvas.height = 128;
+
+  ctx.fillStyle = isDone ? 'rgba(76, 29, 149, 0.82)' : 'rgba(15, 23, 42, 0.78)';
+  ctx.beginPath();
+  ctx.roundRect(16, 24, 480, 80, 20);
+  ctx.fill();
+
+  ctx.strokeStyle = isDone ? '#f0abfc' : '#64748b';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  ctx.font = 'bold 28px Segoe UI, sans-serif';
+  ctx.fillStyle = isDone ? '#fdf4ff' : '#cbd5e1';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const label = (isDone ? '🪻 ' : '• ') + (text.length > 22 ? text.slice(0, 22) + '...' : text);
+  ctx.fillText(label, 256, 64);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  const spriteMat = new THREE.SpriteMaterial({ map: texture, transparent: true });
+  const sprite = new THREE.Sprite(spriteMat);
+  sprite.scale.set(4.4, 1.1, 1);
+  return sprite;
 }
 
 function renderTreeSVG(tree) {
-  const svg = document.getElementById('treeSvg');
-  svg.innerHTML = '';
-
-  const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
-  defs.innerHTML = `
-    <linearGradient id="trunkGrad" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#3e2723" />
-      <stop offset="45%" stop-color="#6d4c41" />
-      <stop offset="100%" stop-color="#2c1810" />
-    </linearGradient>
-    <linearGradient id="rootGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#6d4c41" />
-      <stop offset="60%" stop-color="#a1887f" />
-      <stop offset="100%" stop-color="#f59e0b" />
-    </linearGradient>
-    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="3" result="blur" />
-      <feComposite in="SourceGraphic" in2="blur" operator="over" />
-    </filter>
-  `;
-  svg.appendChild(defs);
-
-  const groundY = 336;
-  const centerX = 400;
-
-  // Đom đóm & cánh hoa bay trên trời
-  for (let i = 0; i < 14; i++) {
-    const spark = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    spark.setAttribute('cx', 80 + (i * 53) % 640);
-    spark.setAttribute('cy', 60 + (i * 37) % 240);
-    spark.setAttribute('r', (i % 2) + 1.2);
-    spark.setAttribute('fill', i % 2 === 0 ? '#e879f9' : '#fde047');
-    spark.setAttribute('opacity', '0.45');
-    svg.appendChild(spark);
+  if (!is3DInitialized) {
+    init3DScene();
   }
 
-  // Đường mặt đất
-  const groundMound = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  groundMound.setAttribute('d', `M 0 ${groundY} Q ${centerX} ${groundY - 14} 800 ${groundY}`);
-  groundMound.setAttribute('stroke', '#5d4037');
-  groundMound.setAttribute('stroke-width', '4');
-  groundMound.setAttribute('fill', 'none');
-  svg.appendChild(groundMound);
+  while (treeGroup.children.length > 0) {
+    treeGroup.remove(treeGroup.children[0]);
+  }
+  flowerClusters.length = 0;
 
-  // Bộ rễ cổ thụ dưới lòng đất
+  const barkTex = getBarkTextures();
   const rootCount = tree.roots.length;
-  const maxDepth = Math.min(235, 55 + rootCount * 16);
-  const baseThickness = Math.min(38, 16 + rootCount * 1.4);
-
-  const mainCurves = [
-    `M ${centerX - 8} ${groundY - 4} C ${centerX - 35} ${groundY + maxDepth * 0.35}, ${centerX + 25} ${groundY + maxDepth * 0.7}, ${centerX - 12} ${groundY + maxDepth}`,
-    `M ${centerX + 8} ${groundY - 4} C ${centerX + 38} ${groundY + maxDepth * 0.4}, ${centerX - 22} ${groundY + maxDepth * 0.75}, ${centerX + 14} ${groundY + maxDepth * 0.92}`,
-    `M ${centerX} ${groundY - 2} C ${centerX - 15} ${groundY + maxDepth * 0.45}, ${centerX + 15} ${groundY + maxDepth * 0.65}, ${centerX} ${groundY + maxDepth * 1.04}`
-  ];
-
-  mainCurves.forEach((d, idx) => {
-    const rPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    rPath.setAttribute('d', d);
-    rPath.setAttribute('stroke', 'url(#rootGrad)');
-    rPath.setAttribute('stroke-width', Math.max(3.5, (baseThickness * 0.35) - idx * 1.5));
-    rPath.setAttribute('fill', 'none');
-    rPath.setAttribute('stroke-linecap', 'round');
-    svg.appendChild(rPath);
-  });
-
-  tree.roots.slice(0, 18).forEach((root, i) => {
-    const side = i % 2 === 0 ? -1 : 1;
-    const tier = Math.floor(i / 2) + 1;
-    const startY = groundY + Math.min(maxDepth - 20, tier * 20);
-    const reachX = side * (45 + tier * 24 + (i % 3) * 14);
-    const endY = startY + 28 + (i % 3) * 15;
-
-    const cp1x = centerX + reachX * 0.35;
-    const cp1y = startY - 6 + (i % 2) * 12;
-    const cp2x = centerX + reachX * 0.75;
-    const cp2y = endY + 10;
-
-    const latRoot = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    latRoot.setAttribute('d', `M ${centerX + side * 4} ${startY} C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${centerX + reachX} ${endY}`);
-    latRoot.setAttribute('stroke', i < 5 ? '#d7ccc8' : '#8d6e63');
-    latRoot.setAttribute('stroke-width', Math.max(1.8, 5.5 - tier * 0.35));
-    latRoot.setAttribute('fill', 'none');
-    latRoot.setAttribute('stroke-linecap', 'round');
-    svg.appendChild(latRoot);
-
-    const subTendril = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    subTendril.setAttribute('d', `M ${cp2x} ${cp2y - 4} Q ${cp2x + side * 15} ${endY + 14} ${centerX + reachX * 0.9} ${endY + 22}`);
-    subTendril.setAttribute('stroke', '#a1887f');
-    subTendril.setAttribute('stroke-width', '1.2');
-    subTendril.setAttribute('fill', 'none');
-    subTendril.setAttribute('opacity', '0.7');
-    svg.appendChild(subTendril);
-
-    const tip = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    tip.setAttribute('cx', centerX + reachX);
-    tip.setAttribute('cy', endY);
-    tip.setAttribute('r', '2.8');
-    tip.setAttribute('fill', '#fbbf24');
-    tip.setAttribute('filter', 'url(#glow)');
-    svg.appendChild(tip);
-  });
-
-  // Thân cây Tử Đằng uốn lượn
   const doneBranches = tree.branches.filter(b => b.done).length;
   const totalBranches = tree.branches.length;
-  const trunkHeight = Math.min(185, 115 + totalBranches * 10 + doneBranches * 6);
-  const topY = groundY - trunkHeight;
 
-  const trunkBody = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  trunkBody.setAttribute('d', `
-    M ${centerX - baseThickness / 2} ${groundY + 2}
-    C ${centerX - baseThickness * 0.7} ${groundY - trunkHeight * 0.35},
-      ${centerX + 28} ${groundY - trunkHeight * 0.7},
-      ${centerX - 8} ${topY}
-    L ${centerX + 8} ${topY}
-    C ${centerX + 42} ${groundY - trunkHeight * 0.68},
-      ${centerX - baseThickness * 0.25} ${groundY - trunkHeight * 0.35},
-      ${centerX + baseThickness / 2} ${groundY + 2}
-    Z
-  `);
-  trunkBody.setAttribute('fill', 'url(#trunkGrad)');
-  svg.appendChild(trunkBody);
+  const trunkMat = new THREE.MeshStandardMaterial({
+    map: barkTex.map,
+    bumpMap: barkTex.bumpMap,
+    bumpScale: 0.08,
+    roughness: 0.9,
+    metalness: 0.05
+  });
 
-  const barkVine = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  barkVine.setAttribute('d', `M ${centerX - 4} ${groundY} C ${centerX + 18} ${groundY - trunkHeight * 0.35}, ${centerX - 18} ${groundY - trunkHeight * 0.65}, ${centerX + 2} ${topY + 5}`);
-  barkVine.setAttribute('stroke', '#a1887f');
-  barkVine.setAttribute('stroke-width', '2.2');
-  barkVine.setAttribute('fill', 'none');
-  barkVine.setAttribute('opacity', '0.55');
-  svg.appendChild(barkVine);
+  const rootMat = new THREE.MeshStandardMaterial({
+    map: barkTex.map,
+    bumpMap: barkTex.bumpMap,
+    bumpScale: 0.05,
+    color: 0xa1887f,
+    roughness: 0.85
+  });
 
-  // Các cành hoa Tử Đằng
+  const trunkHeight = Math.min(7.8, 4.4 + totalBranches * 0.35 + doneBranches * 0.2);
+  const baseRadius = Math.min(0.95, 0.38 + rootCount * 0.035);
+
+  const trunkPoints = [
+    new THREE.Vector3(0, -0.3, 0),
+    new THREE.Vector3(0.45, trunkHeight * 0.3, 0.25),
+    new THREE.Vector3(-0.35, trunkHeight * 0.65, -0.3),
+    new THREE.Vector3(0.15, trunkHeight, 0.12)
+  ];
+  treeGroup.add(createOrganicTube(trunkPoints, baseRadius, 0.2, trunkMat, 32, 14, 0.05));
+
+  for (let v = 0; v < 2; v++) {
+    const vinePoints = [];
+    const offsetAngle = v * Math.PI;
+    for (let i = 0; i <= 24; i++) {
+      const t = i / 24;
+      const angle = offsetAngle + t * Math.PI * 3.5;
+      const r = (baseRadius * (1 - t) + 0.22 * t) + 0.05;
+      vinePoints.push(new THREE.Vector3(Math.cos(angle) * r, t * trunkHeight, Math.sin(angle) * r));
+    }
+    treeGroup.add(createOrganicTube(vinePoints, 0.11, 0.03, rootMat, 32, 8, 0.02));
+  }
+
+  const maxDepth = Math.min(8.8, 2.4 + rootCount * 0.45);
+
+  for (let m = 0; m < 4; m++) {
+    const a = (m / 4) * Math.PI * 2;
+    const tapPoints = [
+      new THREE.Vector3(Math.cos(a) * 0.25, 0.05, Math.sin(a) * 0.25),
+      new THREE.Vector3(Math.cos(a + 0.9) * 0.85, -maxDepth * 0.35, Math.sin(a + 0.9) * 0.85),
+      new THREE.Vector3(Math.cos(a - 0.6) * 0.55, -maxDepth * 0.72, Math.sin(a - 0.6) * 0.55),
+      new THREE.Vector3(Math.cos(a + 0.3) * 0.25, -maxDepth, Math.sin(a + 0.3) * 0.25)
+    ];
+    treeGroup.add(createOrganicTube(tapPoints, baseRadius * 0.48, 0.04, rootMat, 24, 10, 0.03));
+  }
+
+  const nutrientMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+  const nutrientGeo = new THREE.SphereGeometry(0.11, 8, 8);
+
+  tree.roots.slice(0, 26).forEach((root, i) => {
+    const goldenAngle = i * 2.39996;
+    const tier = Math.floor(i / 3) + 1;
+    const startY = -Math.min(maxDepth * 0.75, tier * 0.62);
+    const reach = 1.8 + tier * 0.58 + (i % 3) * 0.32;
+    const endY = startY - (1.1 + (i % 3) * 0.45);
+
+    const endX = Math.cos(goldenAngle) * reach;
+    const endZ = Math.sin(goldenAngle) * reach;
+
+    const midX = endX * 0.55;
+    const midY = startY - 0.35;
+    const midZ = endZ * 0.55;
+
+    const rPoints = [
+      new THREE.Vector3(0, startY, 0),
+      new THREE.Vector3(midX, midY, midZ),
+      new THREE.Vector3(endX * 0.85, endY + 0.25, endZ * 0.85),
+      new THREE.Vector3(endX, endY, endZ)
+    ];
+    treeGroup.add(createOrganicTube(rPoints, 0.16, 0.025, rootMat, 16, 8, 0.02));
+
+    const hairAngle = goldenAngle + (i % 2 === 0 ? 0.55 : -0.55);
+    const hairEndX = midX + Math.cos(hairAngle) * 1.15;
+    const hairEndZ = midZ + Math.sin(hairAngle) * 1.15;
+    const hairPoints = [
+      new THREE.Vector3(midX, midY, midZ),
+      new THREE.Vector3((midX + hairEndX) * 0.5, midY - 0.4, (midZ + hairEndZ) * 0.5),
+      new THREE.Vector3(hairEndX, endY - 0.35, hairEndZ)
+    ];
+    treeGroup.add(createOrganicTube(hairPoints, 0.06, 0.01, rootMat, 10, 6, 0.01));
+
+    const tip = new THREE.Mesh(nutrientGeo, nutrientMat);
+    tip.position.set(endX, endY, endZ);
+    treeGroup.add(tip);
+  });
+
   if (totalBranches === 0) {
-    const sprout = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    sprout.setAttribute('cx', centerX);
-    sprout.setAttribute('cy', topY);
-    sprout.setAttribute('r', '14');
-    sprout.setAttribute('fill', '#10b981');
-    svg.appendChild(sprout);
-    createWisteriaRaceme(svg, centerX, topY + 6, 32, 0.85, 0);
+    treeGroup.add(createPinnateLeafCluster(0, trunkHeight, 0, true, 1.2));
+    treeGroup.add(createDetailedWisteriaRaceme(0.15, trunkHeight - 0.1, 0.15, 1.8));
   } else {
     tree.branches.forEach((branch, i) => {
-      const side = i % 2 === 0 ? -1 : 1;
-      const tier = Math.floor(i / 2);
-      const ratio = (tier + 1) / (Math.ceil(totalBranches / 2) + 0.4);
+      const angle = i * 2.39996;
+      const ratio = (i + 1) / (totalBranches + 1);
+      const startY = trunkHeight * (0.44 + ratio * 0.52);
+      const span = 2.8 + (i % 3) * 0.8;
 
-      const trunkCurveOffset = Math.sin(ratio * Math.PI) * 12;
-      const startX = centerX + trunkCurveOffset;
-      const startY = groundY - trunkHeight * (0.38 + ratio * 0.58);
+      const endX = Math.cos(angle) * span;
+      const endZ = Math.sin(angle) * span;
+      const endY = startY + 0.85 + (i % 2) * 0.45;
 
-      const spanX = side * (115 + (tier % 2) * 40 + (i % 3) * 15);
-      const endX = startX + spanX;
-      const endY = startY - 28 - (tier % 2) * 16;
+      const midX = endX * 0.52;
+      const midY = startY + 0.68;
+      const midZ = endZ * 0.52;
 
-      const ctrlX = startX + spanX * 0.55;
-      const ctrlY = startY - 42;
-
-      const bough = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      bough.setAttribute('d', `M ${startX} ${startY} Q ${ctrlX} ${ctrlY} ${endX} ${endY}`);
-      bough.setAttribute('stroke', branch.done ? '#7e22ce' : '#78716c');
-      bough.setAttribute('stroke-width', branch.done ? '5.5' : '3.5');
-      bough.setAttribute('fill', 'none');
-      bough.setAttribute('stroke-linecap', 'round');
-      bough.style.cursor = 'pointer';
-      bough.onclick = () => toggleBranch(branch.id);
-      svg.appendChild(bough);
-
-      const leafColor = branch.done ? '#059669' : '#475569';
-      [
-        { lx: startX + spanX * 0.5, ly: startY - 22, r: branch.done ? 16 : 9 },
-        { lx: endX, ly: endY - 4, r: branch.done ? 20 : 10 }
-      ].forEach(leaf => {
-        const foliage = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
-        foliage.setAttribute('cx', leaf.lx);
-        foliage.setAttribute('cy', leaf.ly);
-        foliage.setAttribute('rx', leaf.r * 1.3);
-        foliage.setAttribute('ry', leaf.r * 0.75);
-        foliage.setAttribute('fill', leafColor);
-        foliage.setAttribute('opacity', branch.done ? '0.88' : '0.45');
-        foliage.style.cursor = 'pointer';
-        foliage.onclick = () => toggleBranch(branch.id);
-        svg.appendChild(foliage);
+      const bPoints = [
+        new THREE.Vector3(0, startY, 0),
+        new THREE.Vector3(midX, midY, midZ),
+        new THREE.Vector3(endX, endY, endZ)
+      ];
+      const branchMat = new THREE.MeshStandardMaterial({
+        map: barkTex.map,
+        color: branch.done ? 0x7e22ce : 0x64748b,
+        roughness: 0.8
       });
+      treeGroup.add(createOrganicTube(bPoints, 0.18, 0.04, branchMat, 18, 8, 0.02));
+
+      const subAngle = angle + (i % 2 === 0 ? 0.5 : -0.5);
+      const subEndX = midX + Math.cos(subAngle) * (span * 0.55);
+      const subEndZ = midZ + Math.sin(subAngle) * (span * 0.55);
+      const subEndY = midY + 0.45;
+      const subPoints = [
+        new THREE.Vector3(midX, midY, midZ),
+        new THREE.Vector3(subEndX, subEndY, subEndZ)
+      ];
+      treeGroup.add(createOrganicTube(subPoints, 0.09, 0.02, branchMat, 10, 6, 0.01));
+
+      treeGroup.add(createPinnateLeafCluster(endX, endY + 0.1, endZ, branch.done, 1.15));
+      treeGroup.add(createPinnateLeafCluster(subEndX, subEndY + 0.08, subEndZ, branch.done, 0.85));
 
       if (branch.done) {
-        createWisteriaRaceme(svg, startX + spanX * 0.45, startY - 14, 46, 0.85, i * 0.3);
-        createWisteriaRaceme(svg, startX + spanX * 0.72, endY + 4, 62, 1.0, i * 0.3 + 0.5);
-        createWisteriaRaceme(svg, endX, endY + 2, 52, 0.92, i * 0.3 + 1.0);
+        treeGroup.add(createDetailedWisteriaRaceme(midX, midY - 0.05, midZ, 2.1));
+        treeGroup.add(createDetailedWisteriaRaceme(subEndX, subEndY - 0.05, subEndZ, 2.3));
+        treeGroup.add(createDetailedWisteriaRaceme(endX, endY - 0.05, endZ, 2.8));
       } else {
-        const bud = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
-        bud.setAttribute('cx', endX);
-        bud.setAttribute('cy', endY + 10);
-        bud.setAttribute('rx', '4');
-        bud.setAttribute('ry', '8');
-        bud.setAttribute('fill', '#a855f7');
-        bud.setAttribute('opacity', '0.6');
-        bud.style.cursor = 'pointer';
-        bud.onclick = () => toggleBranch(branch.id);
-        svg.appendChild(bud);
+        const budGeo = new THREE.ConeGeometry(0.15, 0.45, 8);
+        const budMat = new THREE.MeshPhongMaterial({ color: 0xa855f7, emissive: 0x3b0764 });
+        const bud = new THREE.Mesh(budGeo, budMat);
+        bud.rotation.x = Math.PI;
+        bud.position.set(endX, endY - 0.25, endZ);
+        treeGroup.add(bud);
       }
 
-      const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      label.setAttribute('x', endX + side * 18);
-      label.setAttribute('y', endY - 12);
-      label.setAttribute('fill', branch.done ? '#f3e8ff' : '#cbd5e1');
-      label.setAttribute('font-size', '12');
-      label.setAttribute('font-weight', branch.done ? 'bold' : 'normal');
-      label.setAttribute('text-anchor', side === -1 ? 'end' : 'start');
-      label.style.cursor = 'pointer';
-      label.onclick = () => toggleBranch(branch.id);
-      label.textContent = (branch.done ? '🪻 ' : '• ') + (branch.text.length > 22 ? branch.text.slice(0, 22) + '...' : branch.text);
-      svg.appendChild(label);
+      const labelSprite = createTextSprite(branch.text, branch.done);
+      labelSprite.position.set(endX * 1.24, endY + 0.9, endZ * 1.24);
+      treeGroup.add(labelSprite);
     });
+  }
+}
+
+function animate3D() {
+  requestAnimationFrame(animate3D);
+  const time = performance.now() * 0.0015;
+
+  flowerClusters.forEach(item => {
+    item.mesh.rotation.z = Math.sin(time + item.phase) * 0.075;
+    item.mesh.rotation.x = Math.cos(time * 0.85 + item.phase) * 0.045;
+  });
+
+  if (fallingPetals) {
+    const pos = fallingPetals.geometry.attributes.position.array;
+    for (let i = 0; i < pos.length; i += 3) {
+      pos[i + 1] -= 0.022;
+      pos[i] += Math.sin(time + i) * 0.008;
+      if (pos[i + 1] < 0.1) {
+        pos[i + 1] = 8 + Math.random() * 4;
+      }
+    }
+    fallingPetals.geometry.attributes.position.needsUpdate = true;
+  }
+
+  if (fireflies) {
+    fireflies.rotation.y = time * 0.06;
+  }
+
+  if (controls) controls.update();
+  if (renderer && scene && camera) {
+    renderer.render(scene, camera);
   }
 }
