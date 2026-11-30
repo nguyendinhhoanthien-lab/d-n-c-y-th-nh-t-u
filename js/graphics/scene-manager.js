@@ -1,4 +1,4 @@
-// --- NHÁNH ĐỒ HỌA 4: ĐIỀU PHỐI CAMERA, GIÓ, ĐOM ĐÓM & VÒNG LẶP 60FPS ---
+// --- NHÁNH ĐỒ HỌA 4: ĐIỀU PHỐI CAMERA, GIÓ, CÁ KOI & VÒNG LẶP 60FPS ---
 
 import {
   buildSkyDome,
@@ -13,10 +13,13 @@ import {
   flowerClusters,
   leafClusters
 } from './tree-builder.js';
+import { initKoiSchool, animateKoiSchool } from './koi-fish.js';
+import { playWaterSplash, updateWindAudio } from '../audio/sound-engine.js';
 
 let scene, camera, renderer, controls, treeGroup;
 let fireflies, fallingPetals;
 let is3DInitialized = false;
+let lastFrameTime = performance.now();
 
 export function init3DScene() {
   if (is3DInitialized) return;
@@ -48,10 +51,12 @@ export function init3DScene() {
   controls.maxDistance = 54;
   controls.target.set(0, 1.4, 0);
 
-  // Dựng các lớp cảnh quan từ environment.js
   buildSkyDome(scene);
   setupCelestialBodies(scene);
   buildNaturalEnvironment(scene);
+
+  // Kích hoạt nhánh Đàn Cá Koi 3D & âm thanh bắn nước
+  initKoiSchool(scene, (intensity) => playWaterSplash(intensity));
 
   treeGroup = new THREE.Group();
   scene.add(treeGroup);
@@ -116,21 +121,36 @@ export function toggleDayNightPreview() {
 
 function animate3D() {
   requestAnimationFrame(animate3D);
-  const time = performance.now() * 0.0015;
+  const now = performance.now();
+  const dt = Math.min(0.05, (now - lastFrameTime) * 0.001);
+  lastFrameTime = now;
+  const time = now * 0.0015;
 
   const isNight = fireflies ? fireflies.visible : false;
-  const windStrength = isNight ? 0.035 : 0.095;
 
-  animateEnvironment(time, windStrength);
+  // Cơn gió tự nhiên có lúc mạnh lúc nhẹ (Gust)
+  const gustFactor = (Math.sin(time * 0.45) + 1) * 0.5; // 0.0 -> 1.0
+  const baseWind = isNight ? 0.03 : 0.075;
+  const windStrength = baseWind + gustFactor * (isNight ? 0.025 : 0.075);
 
+  updateWindAudio(gustFactor);
+
+  // Sóng mặt nước & cỏ lau tăng tốc nhẹ theo cơn gió
+  animateEnvironment(time * (1 + gustFactor * 0.45), windStrength);
+
+  // Đàn cá Koi bơi & nhảy xác suất
+  animateKoiSchool(scene, dt, time);
+
+  // Chùm hoa đung đưa theo gió
   flowerClusters.forEach(item => {
-    item.mesh.rotation.z = Math.sin(time * 1.3 + item.phase) * windStrength;
-    item.mesh.rotation.x = Math.cos(time * 0.9 + item.phase) * (windStrength * 0.6);
+    item.mesh.rotation.z = Math.sin(time * 1.4 + item.phase) * windStrength;
+    item.mesh.rotation.x = Math.cos(time * 1.0 + item.phase) * (windStrength * 0.6);
   });
 
+  // Lá cây rung rinh theo từng đợt gió
   leafClusters.forEach(item => {
-    item.mesh.rotation.z = Math.sin(time * 2.2 + item.phase) * (windStrength * 1.1);
-    item.mesh.rotation.y = Math.cos(time * 1.7 + item.phase) * (windStrength * 0.8);
+    item.mesh.rotation.z = Math.sin(time * 2.5 + item.phase) * (windStrength * 1.25);
+    item.mesh.rotation.y = Math.cos(time * 1.9 + item.phase) * (windStrength * 0.9);
   });
 
   if (fireflies && fireflies.visible) {
@@ -146,7 +166,7 @@ function animate3D() {
     const pos = fallingPetals.geometry.attributes.position.array;
     for (let i = 0; i < pos.length; i += 3) {
       pos[i + 1] -= 0.018;
-      pos[i] += Math.sin(time + i) * 0.009;
+      pos[i] += Math.sin(time + i) * (0.008 + gustFactor * 0.012);
       if (pos[i + 1] < 0.08) pos[i + 1] = 7.5 + Math.random() * 3.5;
     }
     fallingPetals.geometry.attributes.position.needsUpdate = true;
