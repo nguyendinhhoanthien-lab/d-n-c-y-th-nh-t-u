@@ -13,7 +13,7 @@ import {
   flowerClusters,
   leafClusters
 } from './tree-builder.js';
-import { initKoiSchool, animateKoiSchool } from './koi-fish.js';
+import { initKoiSchool, animateKoiSchool } from './koi-fish.js?v=2';
 import { playWaterSplash, updateWindAudio } from '../audio/sound-engine.js';
 
 let scene, camera, renderer, controls, treeGroup;
