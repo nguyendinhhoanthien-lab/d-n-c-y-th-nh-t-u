@@ -1,37 +1,47 @@
-// --- NHÁNH TỔNG: ĐIỀU PHỐI & KẾT NỐI TOÀN BỘ MODULE ---
+// --- TỆP KHỞI ĐỘNG CHÍNH (ENTRY POINT) ---
 
-import { loadState, subscribe } from './core/state.js';
-import { bindUIEvents, renderUI } from './ui/dom-controller.js';
+import { appState, loadState, subscribeState } from './core/state.js';
+import { initDOMEvents, renderUI } from './ui/dom-controller.js';
 import { init3DScene, update3DTree, toggleDayNightPreview } from './graphics/scene-manager.js';
-import { toggleAmbientSound, playChimeBell } from './audio/sound-engine.js';
+import { initSoundEngine, playClickSound } from './audio/sound-engine.js';
+import { getLifeGoalText, setLifeGoalText } from './graphics/tree-builder.js?v=7';
 
-init3DScene();
-
-let previousDoneCount = null;
-
-subscribe((appState, activeTree) => {
-  renderUI(appState, activeTree);
+function render() {
+  const activeTree = appState.trees.find(t => t.id === appState.activeTreeId) || null;
+  renderUI(activeTree);
   update3DTree(activeTree);
+}
 
-  // Phát tiếng chuông thiền khi có thêm nhánh hoa hoàn thành
-  if (activeTree) {
-    const currentDone = activeTree.branches.filter(b => b.done).length;
-    if (previousDoneCount !== null && currentDone > previousDoneCount) {
-      playChimeBell();
-    }
-    previousDoneCount = currentDone;
+function initApp() {
+  init3DScene();
+  initDOMEvents();
+
+  const cycleBtn = document.getElementById('toggleCycleBtn');
+  if (cycleBtn) {
+    cycleBtn.addEventListener('click', () => {
+      playClickSound();
+      toggleDayNightPreview();
+    });
   }
-});
 
-bindUIEvents(() => {
-  toggleDayNightPreview();
-});
+  // Nút chỉnh tên Mục tiêu lớn nhất cả cuộc đời (khắc trên Rễ Cọc dưới hồ)
+  const lifeGoalBtn = document.getElementById('editLifeGoalBtn');
+  if (lifeGoalBtn) {
+    lifeGoalBtn.addEventListener('click', () => {
+      playClickSound();
+      const current = getLifeGoalText();
+      const updated = prompt('Nhập Mục tiêu lớn nhất / quan trọng nhất cả cuộc đời của bạn:', current);
+      if (updated !== null && updated.trim() !== '') {
+        setLifeGoalText(updated);
+        render();
+      }
+    });
+  }
 
-// Nút bật/tắt âm thanh thiên nhiên trên thanh đồng hồ
-const soundBtn = document.getElementById('btnSoundToggle');
-soundBtn?.addEventListener('click', () => {
-  const isOn = toggleAmbientSound();
-  soundBtn.textContent = isOn ? '🔊' : '🔇';
-});
+  document.addEventListener('pointerdown', () => initSoundEngine(), { once: true });
 
-loadState();
+  subscribeState(() => render());
+  loadState();
+}
+
+initApp();
