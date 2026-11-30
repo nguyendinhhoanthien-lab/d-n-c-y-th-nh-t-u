@@ -1,15 +1,15 @@
 // --- TỆP KHỞI ĐỘNG CHÍNH (ENTRY POINT) ---
 
-import { appState, loadState, subscribeState } from './core/state.js';
+import { loadState, subscribe, getActiveTree } from './core/state.js';
 import { initDOMEvents, renderUI } from './ui/dom-controller.js';
 import { init3DScene, update3DTree, toggleDayNightPreview } from './graphics/scene-manager.js';
 import { initSoundEngine, playClickSound } from './audio/sound-engine.js';
 import { getLifeGoalText, setLifeGoalText } from './graphics/tree-builder.js?v=7';
 
-function render() {
-  const activeTree = appState.trees.find(t => t.id === appState.activeTreeId) || null;
-  renderUI(activeTree);
-  update3DTree(activeTree);
+function render(state, activeTree) {
+  const currentTree = activeTree !== undefined ? activeTree : getActiveTree();
+  renderUI(currentTree);
+  update3DTree(currentTree);
 }
 
 function initApp() {
@@ -40,7 +40,7 @@ function initApp() {
 
   document.addEventListener('pointerdown', () => initSoundEngine(), { once: true });
 
-  subscribeState(() => render());
+  subscribe((state, activeTree) => render(state, activeTree));
   loadState();
 }
 
