@@ -1,16 +1,52 @@
-// --- MODULE: CÂY TỬ ĐẰNG 3D GIỮA HỒ TĨNH, NÚI XANH & CHU KỲ NGÀY/ĐÊM ---
+// --- MODULE: CẢNH QUAN TỰ NHIÊN 85% & CÂY TỬ ĐẰNG 3D (THREE.JS) ---
 
 let scene, camera, renderer, controls, treeGroup;
-let waterMesh, sunMesh, moonMesh, sunLight, moonLight, ambientLight;
+let waterMesh, waterNormalMap, skyUniforms, starField;
+let sunMesh, moonMesh, sunLight, moonLight, hemiLight;
 let fireflies, fallingPetals;
 let barkTextureCache = null;
 let is3DInitialized = false;
-let manualNightOverride = null; // null = theo giờ thực tế, true/false = xem thử
+let manualNightOverride = null;
 
 const flowerClusters = [];
 const leafClusters = [];
+const reedClusters = [];
 
-// 1. TẠO VÂN VỎ CÂY CỔ THỤ
+// 1. HÀM NHIỄU TỰ NHIÊN (PROCEDURAL FBM NOISE CHO ĐỊA HÌNH NÚI & ĐÁ)
+function hash2D(x, y) {
+  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return n - Math.floor(n);
+}
+
+function valueNoise(x, y) {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const ux = fx * fx * (3.0 - 2.0 * fx);
+  const uy = fy * fy * (3.0 - 2.0 * fy);
+
+  const a = hash2D(ix, iy);
+  const b = hash2D(ix + 1, iy);
+  const c = hash2D(ix, iy + 1);
+  const d = hash2D(ix + 1, iy + 1);
+
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+
+function fbmNoise(x, y, octaves = 4) {
+  let value = 0.0;
+  let amplitude = 0.5;
+  let frequency = 1.0;
+  for (let i = 0; i < octaves; i++) {
+    value += amplitude * valueNoise(x * frequency, y * frequency);
+    frequency *= 2.05;
+    amplitude *= 0.5;
+  }
+  return value;
+}
+
+// 2. TẠO VÂN VỎ CÂY CỔ THỤ
 function getBarkTextures() {
   if (barkTextureCache) return barkTextureCache;
 
@@ -19,18 +55,18 @@ function getBarkTextures() {
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#3e2723';
+  ctx.fillStyle = '#3b251c';
   ctx.fillRect(0, 0, 512, 512);
 
-  for (let i = 0; i < 4500; i++) {
+  for (let i = 0; i < 5000; i++) {
     const x = Math.random() * 512;
     const y = Math.random() * 512;
-    const w = 1 + Math.random() * 3;
+    const w = 1 + Math.random() * 2.8;
     const h = 15 + Math.random() * 55;
     const shade = Math.random();
 
     if (shade > 0.6) ctx.fillStyle = 'rgba(109, 76, 65, 0.35)';
-    else if (shade > 0.25) ctx.fillStyle = 'rgba(28, 16, 11, 0.45)';
+    else if (shade > 0.25) ctx.fillStyle = 'rgba(24, 14, 9, 0.48)';
     else ctx.fillStyle = 'rgba(141, 110, 99, 0.22)';
     ctx.fillRect(x, y, w, h);
   }
@@ -44,59 +80,108 @@ function getBarkTextures() {
   return barkTextureCache;
 }
 
-// 2. KHỞI TẠO KHÔNG GIAN 3D: HỒ NƯỚC, NÚI XANH, MẶT TRỜI & MẶT TRĂNG
+// 3. TẠO BẢN ĐỒ GỢN SÓNG NƯỚC (PROCEDURAL WATER NORMAL MAP)
+function createWaterNormalTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const imgData = ctx.createImageData(size, size);
+  const data = imgData.data;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const nx = x / size * 10;
+      const ny = y / size * 10;
+      // Sóng giao thoa đa hướng
+      const waveX = Math.sin(nx * 2.0 + Math.cos(ny * 1.5)) * 0.5 + 0.5;
+      const waveY = Math.cos(ny * 2.0 + Math.sin(nx * 1.5)) * 0.5 + 0.5;
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.floor(waveX * 255);     // R (Normal X)
+      data[idx + 1] = Math.floor(waveY * 255); // G (Normal Y)
+      data[idx + 2] = 240;                     // B (Normal Z hướng lên)
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(14, 14);
+  return tex;
+}
+
+// 4. KHỞI TẠO KHÔNG GIAN 3D & VÒM TRỜI SHADER
 function init3DScene() {
   const container = document.getElementById('tree3dContainer');
   if (!container) return;
 
   scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x1e293b, 0.0085);
+  scene.fog = new THREE.FogExp2(0xbae6fd, 0.0085);
 
   const width = container.clientWidth || 800;
   const height = container.clientHeight || 600;
   camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 1000);
-  camera.position.set(0, 4.5, 26);
+  camera.position.set(0, 4.8, 26);
 
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setSize(width, height);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
   container.innerHTML = '';
   container.appendChild(renderer.domElement);
 
   controls = new THREE.OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.05;
-  controls.minDistance = 8;
-  controls.maxDistance = 55;
-  controls.target.set(0, 1.2, 0);
+  controls.minDistance = 7;
+  controls.maxDistance = 54;
+  controls.target.set(0, 1.4, 0);
 
-  // Ánh sáng môi trường & Mặt Trời / Mặt Trăng
-  ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
-  scene.add(ambientLight);
+  // Vòm trời 3D chuyển sắc (Sky Dome Shader)
+  buildSkyDome();
 
-  sunLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+  // Ánh sáng bán cầu tự nhiên (Trời hắt xuống + Mặt hồ hắt lên)
+  hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e3a8a, 0.75);
+  scene.add(hemiLight);
+
+  sunLight = new THREE.DirectionalLight(0xfffbeb, 1.45);
   sunLight.castShadow = true;
+  sunLight.shadow.mapSize.width = 1024;
+  sunLight.shadow.mapSize.height = 1024;
   scene.add(sunLight);
 
-  moonLight = new THREE.DirectionalLight(0xc7d2fe, 0.75);
+  moonLight = new THREE.DirectionalLight(0xc7d2fe, 0.85);
   scene.add(moonLight);
 
-  // Quả cầu Mặt Trời phát sáng
-  const sunGeo = new THREE.SphereGeometry(1.8, 24, 24);
-  const sunMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+  // Mặt Trời kèm quầng sáng
+  const sunGeo = new THREE.SphereGeometry(2.0, 32, 32);
+  const sunMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
   sunMesh = new THREE.Mesh(sunGeo, sunMat);
+  const sunHalo = new THREE.Mesh(
+    new THREE.SphereGeometry(3.2, 32, 32),
+    new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.22 })
+  );
+  sunMesh.add(sunHalo);
   scene.add(sunMesh);
 
-  // Quả cầu Mặt Trăng ánh bạc
-  const moonGeo = new THREE.SphereGeometry(1.4, 24, 24);
-  const moonMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
+  // Mặt Trăng kèm hào quang bạc
+  const moonGeo = new THREE.SphereGeometry(1.5, 32, 32);
+  const moonMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
   moonMesh = new THREE.Mesh(moonGeo, moonMat);
+  const moonHalo = new THREE.Mesh(
+    new THREE.SphereGeometry(2.5, 32, 32),
+    new THREE.MeshBasicMaterial({ color: 0xc7d2fe, transparent: true, opacity: 0.18 })
+  );
+  moonMesh.add(moonHalo);
   scene.add(moonMesh);
 
-  // Dựng khung cảnh Hồ nước tĩnh & Núi xanh bao quanh
-  buildLakeAndMountains();
+  // Dựng cảnh quan tự nhiên 85%: Hồ sóng, Núi Fractal liền mạch, Mỏm đá rêu & Lau sậy
+  buildNaturalEnvironment();
 
   treeGroup = new THREE.Group();
   scene.add(treeGroup);
@@ -114,103 +199,240 @@ function init3DScene() {
 
   is3DInitialized = true;
   updateDayNightCycle();
-  setInterval(updateDayNightCycle, 15000); // Cập nhật đồng hồ mỗi 15 giây
+  setInterval(updateDayNightCycle, 15000);
   animate3D();
 }
 
-// 3. DỰNG HỒ NƯỚC TĨNH BÁN TRONG SUỐT & DÃY NÚI XANH 360 ĐỘ
-function buildLakeAndMountains() {
-  // Mặt hồ nước tĩnh (bán trong suốt để nhìn xuyên xuống bộ rễ bên dưới)
-  const waterGeo = new THREE.CircleGeometry(46, 64);
-  waterGeo.rotateX(-Math.PI / 2);
-  const waterMat = new THREE.MeshPhongMaterial({
-    color: 0x0284c7,
-    emissive: 0x0c4a6e,
-    emissiveIntensity: 0.25,
-    shininess: 95,
-    specular: 0xe0f2fe,
+// 5. VÒM TRỜI SHADER 3D & BẦU TRỜI SAO LẤP LÁNH
+function buildSkyDome() {
+  skyUniforms = {
+    topColor: { value: new THREE.Color(0x0284c7) },
+    bottomColor: { value: new THREE.Color(0xe0f2fe) },
+    offset: { value: 12 },
+    exponent: { value: 0.65 }
+  };
+
+  const skyGeo = new THREE.SphereGeometry(140, 32, 24);
+  const skyMat = new THREE.ShaderMaterial({
+    uniforms: skyUniforms,
+    vertexShader: `
+      varying vec3 vWorldPosition;
+      void main() {
+        vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+        vWorldPosition = worldPosition.xyz;
+        gl_Position = projectionMatrix * viewMatrix * worldPosition;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 topColor;
+      uniform vec3 bottomColor;
+      uniform float offset;
+      uniform float exponent;
+      varying vec3 vWorldPosition;
+      void main() {
+        float h = normalize(vWorldPosition + offset).y;
+        gl_FragColor = vec4(mix(bottomColor, topColor, max(pow(max(h, 0.0), exponent), 0.0)), 1.0);
+      }
+    `,
+    side: THREE.BackSide,
+    depthWrite: false
+  });
+  scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+  // 600 Ngôi sao trên vòm trời đêm
+  const starCount = 600;
+  const starPos = new Float32Array(starCount * 3);
+  for (let i = 0; i < starCount; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(Math.random() * 0.85); // Chỉ nằm nửa bán cầu trên
+    const r = 125;
+    starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    starPos[i * 3 + 1] = r * Math.cos(phi) + 5;
+    starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+  }
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+  const starMat = new THREE.PointsMaterial({
+    color: 0xf8fafc,
+    size: 0.55,
     transparent: true,
-    opacity: 0.58
+    opacity: 0.85
+  });
+  starField = new THREE.Points(starGeo, starMat);
+  scene.add(starField);
+}
+
+// 6. CẢNH QUAN TỰ NHIÊN: HỒ SÓNG PHẢN CHIẾU, NÚI FRACTAL LIỀN MẠCH & ĐÁ RÊU
+function buildNaturalEnvironment() {
+  // A. Mặt hồ nước có sóng phản chiếu lăn tăn
+  waterNormalMap = createWaterNormalTexture();
+  const waterGeo = new THREE.CircleGeometry(65, 96);
+  waterGeo.rotateX(-Math.PI / 2);
+  const waterMat = new THREE.MeshStandardMaterial({
+    color: 0x0369a1,
+    emissive: 0x0c4a6e,
+    emissiveIntensity: 0.2,
+    roughness: 0.14,
+    metalness: 0.72,
+    normalMap: waterNormalMap,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    transparent: true,
+    opacity: 0.62
   });
   waterMesh = new THREE.Mesh(waterGeo, waterMat);
   waterMesh.position.y = 0;
   waterMesh.receiveShadow = true;
   scene.add(waterMesh);
 
-  // Vòng gợn sóng lăn tăn quanh gốc cây
-  for (let r = 1; r <= 3; r++) {
-    const rippleGeo = new THREE.RingGeometry(1.4 + r * 1.1, 1.46 + r * 1.1, 64);
-    rippleGeo.rotateX(-Math.PI / 2);
-    const rippleMat = new THREE.MeshBasicMaterial({
-      color: 0xbae6fd,
-      transparent: true,
-      opacity: 0.28 - r * 0.06,
-      side: THREE.DoubleSide
-    });
-    const ripple = new THREE.Mesh(rippleGeo, rippleMat);
-    ripple.position.y = 0.02;
-    scene.add(ripple);
+  // B. Dãy núi địa hình Fractal liền mạch 360 độ (chuyển màu theo độ cao)
+  const radialSegs = 160;
+  const ringSegs = 22;
+  const innerR = 32;
+  const outerR = 72;
+
+  const mountainGeo = new THREE.RingGeometry(innerR, outerR, radialSegs, ringSegs);
+  mountainGeo.rotateX(-Math.PI / 2);
+
+  const posAttr = mountainGeo.attributes.position;
+  const colors = new Float32Array(posAttr.count * 3);
+  const v = new THREE.Vector3();
+
+  const colorShore = new THREE.Color(0x3f6212);  // Cỏ rêu ven hồ
+  const colorForest = new THREE.Color(0x166534); // Rừng xanh sườn núi
+  const colorPine = new THREE.Color(0x14532d);   // Rừng thông trầm
+  const colorRock = new THREE.Color(0x475569);   // Đá xám đỉnh núi
+  const tempColor = new THREE.Color();
+
+  for (let i = 0; i < posAttr.count; i++) {
+    v.fromBufferAttribute(posAttr, i);
+    const dist = Math.sqrt(v.x * v.x + v.z * v.z);
+    const radialRatio = Math.max(0, Math.min(1, (dist - innerR) / (outerR - innerR)));
+
+    // Đường cong nâng độ cao: sát bờ hồ bằng phẳng (0), dâng cao ở giữa, hạ dần ở viền ngoài
+    const envelope = Math.sin(radialRatio * Math.PI);
+    const n1 = fbmNoise(v.x * 0.065 + 4.2, v.z * 0.065 + 1.7, 5);
+    const n2 = fbmNoise(v.x * 0.18, v.z * 0.18, 3) * 0.25;
+    const ridge = Math.pow(n1 + n2, 1.55);
+
+    const elevation = envelope * ridge * 24 - 0.35;
+    posAttr.setY(i, elevation);
+
+    // Tô màu chuyển tiếp tự nhiên theo độ cao (Vertex Colors)
+    if (elevation < 1.5) {
+      tempColor.lerpColors(colorShore, colorForest, Math.max(0, elevation / 1.5));
+    } else if (elevation < 8.5) {
+      tempColor.lerpColors(colorForest, colorPine, (elevation - 1.5) / 7.0);
+    } else {
+      tempColor.lerpColors(colorPine, colorRock, Math.min(1, (elevation - 8.5) / 6.0));
+    }
+
+    colors[i * 3] = tempColor.r;
+    colors[i * 3 + 1] = tempColor.g;
+    colors[i * 3 + 2] = tempColor.b;
   }
 
-  // Mô đất rêu nhỏ nổi lên giữa mặt hồ nâng đỡ gốc cây
-  const islandGeo = new THREE.CylinderGeometry(1.4, 2.2, 0.45, 32);
-  const islandMat = new THREE.MeshStandardMaterial({
-    color: 0x365314,
-    roughness: 0.9
+  mountainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  mountainGeo.computeVertexNormals();
+
+  const mountainMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.92,
+    metalness: 0.02
   });
-  const island = new THREE.Mesh(islandGeo, islandMat);
-  island.position.y = 0.1;
-  scene.add(island);
+  const mountainRange = new THREE.Mesh(mountainGeo, mountainMat);
+  mountainRange.receiveShadow = true;
+  scene.add(mountainRange);
 
-  // Dãy núi xanh trùng điệp bao quanh bờ hồ (24 ngọn núi xếp vòng tròn)
-  const mountainCount = 24;
-  for (let i = 0; i < mountainCount; i++) {
-    const angle = (i / mountainCount) * Math.PI * 2;
-    const dist = 36 + (i % 3) * 5;
-    const height = 9 + ((i * 7) % 11);
-    const radius = 8 + (i % 4) * 2.5;
+  // C. Mỏm đá rêu tự nhiên dưới gốc cây (thay cho khối trụ giả)
+  const rockCluster = new THREE.Group();
+  const mossMat = new THREE.MeshStandardMaterial({
+    color: 0x365314,
+    roughness: 0.92
+  });
+  const stoneMat = new THREE.MeshStandardMaterial({
+    color: 0x44403c,
+    roughness: 0.88
+  });
 
-    const mGeo = new THREE.ConeGeometry(radius, height, 7);
-    const mMat = new THREE.MeshStandardMaterial({
-      color: i % 2 === 0 ? 0x166534 : 0x15803d,
-      roughness: 0.92,
-      flatShading: true
-    });
+  // 7 tảng đá biến dạng hữu cơ xếp chồng tự nhiên quanh gốc cây
+  for (let r = 0; r < 7; r++) {
+    const rGeo = new THREE.DodecahedronGeometry(r === 0 ? 1.55 : 0.75 + (r % 3) * 0.28, 2);
+    const rPos = rGeo.attributes.position;
+    const rv = new THREE.Vector3();
+    for (let k = 0; k < rPos.count; k++) {
+      rv.fromBufferAttribute(rPos, k);
+      const disp = 0.85 + fbmNoise(rv.x * 1.8 + r, rv.z * 1.8, 3) * 0.35;
+      rv.multiplyScalar(disp);
+      rPos.setXYZ(k, rv.x, rv.y * 0.45, rv.z);
+    }
+    rGeo.computeVertexNormals();
 
-    const mountain = new THREE.Mesh(mGeo, mMat);
-    mountain.position.set(
-      Math.cos(angle) * dist,
-      height / 2 - 0.3,
-      Math.sin(angle) * dist
-    );
-    mountain.rotation.y = Math.random() * Math.PI;
-    scene.add(mountain);
+    const rock = new THREE.Mesh(rGeo, r % 2 === 0 ? mossMat : stoneMat);
+    const angle = (r / 6) * Math.PI * 2;
+    const offset = r === 0 ? 0 : 1.05 + (r % 2) * 0.35;
+    rock.position.set(Math.cos(angle) * offset, r === 0 ? 0.12 : 0.04, Math.sin(angle) * offset);
+    rock.rotation.y = r * 1.1;
+    rock.receiveShadow = true;
+    rockCluster.add(rock);
+  }
+  scene.add(rockCluster);
+
+  // D. Khóm cỏ lau & lá súng trôi nổi quanh gò đá
+  const reedMat = new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.7, side: THREE.DoubleSide });
+  for (let c = 0; c < 10; c++) {
+    const angle = (c / 10) * Math.PI * 2 + 0.3;
+    const dist = 1.65 + (c % 3) * 0.35;
+    const tuft = new THREE.Group();
+    tuft.position.set(Math.cos(angle) * dist, 0.02, Math.sin(angle) * dist);
+
+    for (let blade = 0; blade < 5; blade++) {
+      const h = 0.65 + Math.random() * 0.55;
+      const bGeo = new THREE.ConeGeometry(0.035, h, 4);
+      bGeo.translate(0, h / 2, 0);
+      const mesh = new THREE.Mesh(bGeo, reedMat);
+      mesh.rotation.z = (Math.random() - 0.5) * 0.45;
+      mesh.rotation.x = (Math.random() - 0.5) * 0.45;
+      tuft.add(mesh);
+    }
+    reedClusters.push({ mesh: tuft, phase: Math.random() * Math.PI * 2 });
+    scene.add(tuft);
+  }
+
+  // Lá súng nhỏ trôi trên mặt hồ
+  const padGeo = new THREE.CircleGeometry(0.32, 16, 0.2, Math.PI * 1.85);
+  padGeo.rotateX(-Math.PI / 2);
+  const padMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.6 });
+  for (let p = 0; p < 12; p++) {
+    const a = Math.random() * Math.PI * 2;
+    const d = 2.6 + Math.random() * 4.5;
+    const pad = new THREE.Mesh(padGeo, padMat);
+    pad.position.set(Math.cos(a) * d, 0.015, Math.sin(a) * d);
+    pad.rotation.y = Math.random() * Math.PI * 2;
+    scene.add(pad);
   }
 }
 
-// 4. HỆ THỐNG ĐOM ĐÓM BAN ĐÊM & CÁNH HOA RƠI
+// 7. HỆ THỐNG ĐOM ĐÓM & CÁNH HOA RƠI
 function createParticles() {
-  // Đom đóm (chỉ hiện sáng rực vào ban đêm)
-  const ffCount = 110;
+  const ffCount = 120;
   const fPos = new Float32Array(ffCount * 3);
   for (let i = 0; i < ffCount * 3; i += 3) {
-    fPos[i] = (Math.random() - 0.5) * 22;
-    fPos[i + 1] = 0.3 + Math.random() * 10;
-    fPos[i + 2] = (Math.random() - 0.5) * 22;
+    fPos[i] = (Math.random() - 0.5) * 24;
+    fPos[i + 1] = 0.25 + Math.random() * 10;
+    fPos[i + 2] = (Math.random() - 0.5) * 24;
   }
   const fGeo = new THREE.BufferGeometry();
   fGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
   const fMat = new THREE.PointsMaterial({
-    color: 0xfde047,
+    color: 0xfef08a,
     size: 0.22,
     transparent: true,
-    opacity: 0.9
+    opacity: 0.92
   });
   fireflies = new THREE.Points(fGeo, fMat);
   scene.add(fireflies);
 
-  // Cánh hoa rơi nhẹ
-  const petalCount = 100;
+  const petalCount = 110;
   const pPos = new Float32Array(petalCount * 3);
   for (let i = 0; i < petalCount * 3; i += 3) {
     pPos[i] = (Math.random() - 0.5) * 14;
@@ -223,13 +445,13 @@ function createParticles() {
     color: 0xf0abfc,
     size: 0.14,
     transparent: true,
-    opacity: 0.75
+    opacity: 0.78
   });
   fallingPetals = new THREE.Points(pGeo, pMat);
   scene.add(fallingPetals);
 }
 
-// 5. ĐỒNG BỘ THỜI GIAN THỰC VỚI MẶT TRỜI, MẶT TRĂNG & NGÀY/ĐÊM
+// 8. ĐỒNG BỘ THỜI GIAN THỰC VỚI BẦU TRỜI, MẶT TRỜI, MẶT TRĂNG & MẶT HỒ
 function toggleDayNightPreview() {
   if (manualNightOverride === null) {
     const hour = new Date().getHours();
@@ -247,7 +469,6 @@ function updateDayNightCycle() {
   const minutes = now.getMinutes();
   const timeDecimal = hours + minutes / 60;
 
-  // Cập nhật đồng hồ mini
   const clockEl = document.getElementById('realTimeClock');
   const iconEl = document.getElementById('cycleIcon');
   if (clockEl) {
@@ -257,9 +478,6 @@ function updateDayNightCycle() {
   const isNight = manualNightOverride !== null ? manualNightOverride : (hours < 6 || hours >= 18);
   const containerEl = document.querySelector('.canvas-container');
 
-  // Tính góc di chuyển trên vòm trời (từ Đông sang Tây)
-  // Ban ngày: 6h -> 18h (góc 0 -> PI)
-  // Ban đêm: 18h -> 6h (góc 0 -> PI)
   let progress;
   if (!isNight) {
     progress = manualNightOverride === false ? 0.45 : Math.max(0.05, Math.min(0.95, (timeDecimal - 6) / 12));
@@ -269,35 +487,45 @@ function updateDayNightCycle() {
   }
 
   const skyAngle = progress * Math.PI;
-  const orbitRadius = 32;
+  const orbitRadius = 38;
   const orbX = -Math.cos(skyAngle) * orbitRadius;
-  const orbY = Math.sin(skyAngle) * 20 + 4;
-  const orbZ = -18;
+  const orbY = Math.sin(skyAngle) * 24 + 4;
+  const orbZ = -24;
 
   if (!isNight) {
-    // --- CHẾ ĐỘ BAN NGÀY ---
+    // --- BAN NGÀY ---
     if (containerEl) containerEl.classList.remove('night-mode');
     if (iconEl) iconEl.textContent = '☀️';
+
+    skyUniforms.topColor.value.setHex(0x0284c7);
+    skyUniforms.bottomColor.value.setHex(0xe0f2fe);
+    if (starField) starField.visible = false;
 
     sunMesh.visible = true;
     sunMesh.position.set(orbX, orbY, orbZ);
     sunLight.position.copy(sunMesh.position);
-    sunLight.intensity = 1.35;
+    sunLight.intensity = 1.45;
 
     moonMesh.visible = false;
     moonLight.intensity = 0;
 
-    ambientLight.color.setHex(0xfffbeb);
-    ambientLight.intensity = 0.75;
-    scene.fog.color.setHex(0xbae6fd);
-    waterMesh.material.color.setHex(0x0284c7);
+    hemiLight.color.setHex(0xe0f2fe);
+    hemiLight.groundColor.setHex(0x0284c7);
+    hemiLight.intensity = 0.8;
 
-    // Ban ngày ẩn đom đóm
+    scene.fog.color.setHex(0xbae6fd);
+    waterMesh.material.color.setHex(0x0369a1);
+    waterMesh.material.emissive.setHex(0x0c4a6e);
+
     if (fireflies) fireflies.visible = false;
   } else {
-    // --- CHẾ ĐỘ BAN ĐÊM ---
+    // --- BAN ĐÊM ---
     if (containerEl) containerEl.classList.add('night-mode');
     if (iconEl) iconEl.textContent = '🌙';
+
+    skyUniforms.topColor.value.setHex(0x040711);
+    skyUniforms.bottomColor.value.setHex(0x1e1b4b);
+    if (starField) starField.visible = true;
 
     sunMesh.visible = false;
     sunLight.intensity = 0;
@@ -305,19 +533,21 @@ function updateDayNightCycle() {
     moonMesh.visible = true;
     moonMesh.position.set(orbX, orbY, orbZ);
     moonLight.position.copy(moonMesh.position);
-    moonLight.intensity = 0.9;
+    moonLight.intensity = 0.95;
 
-    ambientLight.color.setHex(0x818cf8);
-    ambientLight.intensity = 0.45;
+    hemiLight.color.setHex(0x818cf8);
+    hemiLight.groundColor.setHex(0x0f172a);
+    hemiLight.intensity = 0.5;
+
     scene.fog.color.setHex(0x090d16);
     waterMesh.material.color.setHex(0x1e1b4b);
+    waterMesh.material.emissive.setHex(0x1e1b4b);
 
-    // Ban đêm bật đom đóm bay sáng rực
     if (fireflies) fireflies.visible = true;
   }
 }
 
-// 6. TẠO ỐNG GỖ HỮU CƠ THUÔN NHỎ
+// 9. TẠO ỐNG GỖ HỮU CƠ THUÔN NHỎ
 function createOrganicTube(points, radiusStart, radiusEnd, material, tubularSegments = 24, radialSegments = 10, gnarl = 0.03) {
   const curve = new THREE.CatmullRomCurve3(points);
   const geo = new THREE.TubeGeometry(curve, tubularSegments, 1, radialSegments, false);
@@ -343,7 +573,7 @@ function createOrganicTube(points, radiusStart, radiusEnd, material, tubularSegm
   return mesh;
 }
 
-// 7. CỤM LÁ KÉP LÔNG CHIM (CÓ ĐĂNG KÝ ĐỂ RUNG RINH KHI GIÓ THỔI)
+// 10. CỤM LÁ KÉP LÔNG CHIM
 function createPinnateLeafCluster(x, y, z, isDone, scale = 1) {
   const leafGroup = new THREE.Group();
   leafGroup.position.set(x, y, z);
@@ -385,7 +615,7 @@ function createPinnateLeafCluster(x, y, z, isDone, scale = 1) {
   return leafGroup;
 }
 
-// 8. CHÙM HOA TỬ ĐẰNG ĐA TẦNG
+// 11. CHÙM HOA TỬ ĐẰNG ĐA TẦNG
 function createDetailedWisteriaRaceme(x, y, z, length = 2.4) {
   const cluster = new THREE.Group();
   cluster.position.set(x, y, z);
@@ -429,7 +659,7 @@ function createDetailedWisteriaRaceme(x, y, z, length = 2.4) {
   return cluster;
 }
 
-// 9. NHÃN CÔNG VIỆC THANH MẢNH
+// 12. NHÃN CÔNG VIỆC THANH MẢNH
 function createTextSprite(text, isDone) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
@@ -459,7 +689,7 @@ function createTextSprite(text, isDone) {
   return sprite;
 }
 
-// 10. DỰNG CÂY TỬ ĐẰNG VỚI DÁNG TÁN VÒM TỰ NHIÊN KHI THÊM CÔNG VIỆC
+// 13. DỰNG CÂY TỬ ĐẰNG VỚI DÁNG TÁN VÒM TỰ NHIÊN
 function renderTreeSVG(tree) {
   if (!is3DInitialized) {
     init3DScene();
@@ -491,29 +721,27 @@ function renderTreeSVG(tree) {
     roughness: 0.85
   });
 
-  // Thân cây chính uốn lượn mềm mại
   const trunkHeight = Math.min(7.6, 4.6 + Math.sqrt(totalBranches) * 0.75 + doneBranches * 0.15);
   const baseRadius = Math.min(0.9, 0.38 + rootCount * 0.032);
 
   const trunkPoints = [
-    new THREE.Vector3(0, 0.1, 0),
+    new THREE.Vector3(0, 0.25, 0),
     new THREE.Vector3(0.35, trunkHeight * 0.35, 0.2),
     new THREE.Vector3(-0.25, trunkHeight * 0.7, -0.2),
     new THREE.Vector3(0.05, trunkHeight, 0.05)
   ];
   treeGroup.add(createOrganicTube(trunkPoints, baseRadius, 0.16, trunkMat, 32, 14, 0.04));
 
-  // Dây leo quấn quanh thân
   const vinePoints = [];
   for (let i = 0; i <= 24; i++) {
     const t = i / 24;
     const angle = t * Math.PI * 3.2;
     const r = (baseRadius * (1 - t) + 0.18 * t) + 0.04;
-    vinePoints.push(new THREE.Vector3(Math.cos(angle) * r, 0.1 + t * (trunkHeight - 0.1), Math.sin(angle) * r));
+    vinePoints.push(new THREE.Vector3(Math.cos(angle) * r, 0.25 + t * (trunkHeight - 0.25), Math.sin(angle) * r));
   }
   treeGroup.add(createOrganicTube(vinePoints, 0.09, 0.025, rootMat, 32, 8, 0.02));
 
-  // --- BỘ RỄ DƯỚI ĐÁY HỒ ---
+  // Bộ rễ đâm sâu dưới lòng hồ
   const maxDepth = Math.min(8.2, 2.2 + rootCount * 0.42);
   for (let m = 0; m < 4; m++) {
     const a = (m / 4) * Math.PI * 2;
@@ -551,27 +779,23 @@ function renderTreeSVG(tree) {
     treeGroup.add(tip);
   });
 
-  // --- CÁC NHÁNH CÂY MỌC THEO DÁNG TÁN VÒM (CROWN CANOPY) ---
+  // Các nhánh cây mọc theo dáng tán vòm tự nhiên
   if (totalBranches === 0) {
     treeGroup.add(createPinnateLeafCluster(0, trunkHeight, 0, true, 1.2));
     treeGroup.add(createDetailedWisteriaRaceme(0.12, trunkHeight - 0.1, 0.12, 1.8));
   } else {
     tree.branches.forEach((branch, i) => {
-      // Sắp xếp nhánh theo hình xoắn ốc từ dưới lên đỉnh, càng lên cao tán càng thu gọn lại tự nhiên
-      const heightRatio = (i + 1) / (totalBranches + 1); // 0 -> 1 từ dưới lên đỉnh
-      const angle = i * 2.39996; // Góc vàng tránh các cành che khuất nhau
+      const heightRatio = (i + 1) / (totalBranches + 1);
+      const angle = i * 2.39996;
 
       const startY = trunkHeight * (0.48 + heightRatio * 0.48);
-
-      // Tán dưới vươn rộng (span ~ 3.8), tán gần đỉnh thu gọn (span ~ 1.6) tạo dáng cổ thụ cân đối
       const canopyProfile = Math.sin((1 - heightRatio * 0.65) * Math.PI * 0.55);
       const span = 1.6 + canopyProfile * 2.4;
 
       const endX = Math.cos(angle) * span;
       const endZ = Math.sin(angle) * span;
-      const endY = startY + 0.65 + heightRatio * 0.65; // Càng lên cao nhánh càng vươn chếch lên trời
+      const endY = startY + 0.65 + heightRatio * 0.65;
 
-      // Điểm uốn cong tự nhiên (vươn lên rồi hơi rủ nhẹ ở đầu cành vì sức nặng của hoa)
       const ctrl1X = endX * 0.45;
       const ctrl1Y = startY + 0.75;
       const ctrl1Z = endZ * 0.45;
@@ -593,11 +817,9 @@ function renderTreeSVG(tree) {
         roughness: 0.8
       });
 
-      // Độ dày cành giảm dần theo độ cao
       const branchRadius = Math.max(0.08, 0.16 * (1 - heightRatio * 0.4));
       treeGroup.add(createOrganicTube(bPoints, branchRadius, 0.03, branchMat, 20, 8, 0.015));
 
-      // Nhánh phụ nhỏ tỏa sang 2 bên tạo độ xum xuê
       const subAngle = angle + (i % 2 === 0 ? 0.6 : -0.6);
       const subEndX = ctrl1X + Math.cos(subAngle) * (span * 0.52);
       const subEndZ = ctrl1Z + Math.sin(subAngle) * (span * 0.52);
@@ -607,7 +829,6 @@ function renderTreeSVG(tree) {
         branchRadius * 0.55, 0.018, branchMat, 10, 6, 0.01
       ));
 
-      // Cụm lá kép lông chim
       treeGroup.add(createPinnateLeafCluster(endX, endY + 0.08, endZ, branch.done, 1.1));
       treeGroup.add(createPinnateLeafCluster(subEndX, subEndY + 0.06, subEndZ, branch.done, 0.85));
 
@@ -631,28 +852,38 @@ function renderTreeSVG(tree) {
   }
 }
 
-// 11. VÒNG LẶP CHUYỂN ĐỘNG: GIÓ THỔI BAN NGÀY & ĐOM ĐÓM BAN ĐÊM
+// 14. VÒNG LẶP CHUYỂN ĐỘNG 60FPS: SÓNG NƯỚC, GIÓ THỔI & ĐOM ĐÓM
 function animate3D() {
   requestAnimationFrame(animate3D);
   const time = performance.now() * 0.0015;
 
+  // Mặt hồ gợn sóng lăn tăn liên tục
+  if (waterNormalMap) {
+    waterNormalMap.offset.x = time * 0.03;
+    waterNormalMap.offset.y = time * 0.02;
+  }
+
   const isNight = fireflies ? fireflies.visible : false;
-  // Ban ngày gió thổi rõ rệt hơn, ban đêm gió nhẹ tĩnh lặng
   const windStrength = isNight ? 0.035 : 0.095;
 
-  // Chùm hoa Tử Đằng đung đưa theo gió
+  // Chùm hoa Tử Đằng đung đưa
   flowerClusters.forEach(item => {
     item.mesh.rotation.z = Math.sin(time * 1.3 + item.phase) * windStrength;
     item.mesh.rotation.x = Math.cos(time * 0.9 + item.phase) * (windStrength * 0.6);
   });
 
-  // Lá cây rung rinh khi gió thổi ban ngày
+  // Lá cây rung rinh khi gió thổi
   leafClusters.forEach(item => {
     item.mesh.rotation.z = Math.sin(time * 2.2 + item.phase) * (windStrength * 1.1);
     item.mesh.rotation.y = Math.cos(time * 1.7 + item.phase) * (windStrength * 0.8);
   });
 
-  // Đom đóm bay lập lòe quanh hồ vào ban đêm
+  // Khóm cỏ lau ven hồ nghiêng theo gió
+  reedClusters.forEach(item => {
+    item.mesh.rotation.z = Math.sin(time * 1.8 + item.phase) * (windStrength * 1.4);
+  });
+
+  // Đom đóm bay lập lòe quanh hồ ban đêm
   if (fireflies && fireflies.visible) {
     fireflies.rotation.y = time * 0.08;
     const fPos = fireflies.geometry.attributes.position.array;
@@ -660,6 +891,11 @@ function animate3D() {
       fPos[i] += Math.sin(time * 2 + i) * 0.006;
     }
     fireflies.geometry.attributes.position.needsUpdate = true;
+  }
+
+  // Bầu trời sao xoay rất chậm ban đêm
+  if (starField && starField.visible) {
+    starField.rotation.y = time * 0.005;
   }
 
   // Cánh hoa rơi nhẹ
