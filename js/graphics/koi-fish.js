@@ -170,7 +170,7 @@ export function initKoiSchool(scene, onSplash) {
 
     // Phân bố trên 5 vòng quỹ đạo quanh hồ để 16 con bơi thoáng, không đè lên nhau
     const ring = i % 5;
-    const radius = 2.9 + ring * 1.45 + (Math.random() * 0.35);
+    const radius = 5.9 + ring * 1.45 + (Math.random() * 0.35);
     const angle = (i / count) * Math.PI * 2 + ring * 0.4;
     const baseDepth = -0.22 - (i % 3) * 0.16;
 
