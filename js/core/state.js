@@ -441,3 +441,11 @@ export function removeStageHabit(pathId, stageId, habitId) {
   stage.habits = stage.habits.filter(h => h.id !== habitId);
   notifyChange();
 }
+// --- ĐỒNG BỘ TÊN HÀM CHO INSPECTOR CARD (BƯỚC 4.2) ---
+export const toggleStage = toggleWorkStage;
+export const incrementHabitFreq = tickHabitFrequency;
+export const addStage = addWorkStage;
+export const addHabit = addStageHabit;
+export function forceSaveState() {
+  notifyChange();
+}
