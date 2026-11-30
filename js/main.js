@@ -5,6 +5,7 @@ import { bindUIEvents, renderUI, logCommandMessage } from './ui/dom-controller.j
 import { init3DScene, update3DTree, toggleDayNightPreview, focusCameraView } from './graphics/scene-manager.js';
 import { getLifeGoalText, setLifeGoalText } from './graphics/tree-builder.js';
 import { toggleAmbientSound, playChimeBell } from './audio/sound-engine.js';
+import { initAdminHUD } from './core/admin-mode.js';
 
 let latestState = { trees: [] };
 
@@ -21,7 +22,9 @@ function initApp() {
     toggleDayNightPreview();
   });
 
-  // 3 nút bay góc nhìn nhanh: Toàn cảnh Đại Thụ / Soi Tầng & Nhánh / Lặn ngắm Rễ Thành Tựu
+  // Khởi tạo bảng Admin nếu đã mở khóa bằng /admin tudang2026
+  initAdminHUD(() => render());
+
   document.querySelectorAll('[data-cam-view]').forEach(btn => {
     btn.addEventListener('click', () => {
       const view = btn.getAttribute('data-cam-view');
@@ -29,7 +32,6 @@ function initApp() {
     });
   });
 
-  // Nút bật/tắt âm thanh gió, suối & tiếng cá Koi nhảy
   const soundBtn = document.getElementById('toggleSoundBtn');
   if (soundBtn) {
     soundBtn.addEventListener('click', () => {
@@ -39,7 +41,6 @@ function initApp() {
     });
   }
 
-  // Nút chỉnh tên Mục tiêu lớn nhất cả cuộc đời (khắc trên Rễ Cọc dưới hồ)
   const lifeGoalBtn = document.getElementById('editLifeGoalBtn');
   if (lifeGoalBtn) {
     lifeGoalBtn.addEventListener('click', () => {
