@@ -1,4 +1,4 @@
-// --- NHÁNH ĐỒ HỌA 3: RỄ CỌC CẢ ĐỜI + THÂN CÂY CỔ THỤ XOẮN BỆN THUÔN NHỌN & VÂN VỎ GỖ ---
+// --- NHÁNH ĐỒ HỌA 3: RỄ CỌC + THÂN CỔ THỤ + HỆ CÀNH PHÂN CẤP (CÀNH LỚN & NHÁNH CON LỘC NON) ---
 
 import { getBarkTextures } from './noise.js';
 
@@ -190,7 +190,6 @@ function buildRootSystem(treeGroup, rootCount) {
 function buildAncientTrunk(treeGroup, rootCount, barkMat, vineBarkMat) {
   const trunkH = 3.7 + Math.min(1.0, rootCount * 0.04);
 
-  // 1. Trục thân chính uốn lượn cổ thụ: Gốc to bạnh (0.72) -> Thon dần lên ngọn (0.22)
   const mainTrunkCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-0.18, -0.05, 0.12),
     new THREE.Vector3(-0.46, trunkH * 0.34, 0.24),
@@ -203,7 +202,6 @@ function buildAncientTrunk(treeGroup, rootCount, barkMat, vineBarkMat) {
   mainTrunk.receiveShadow = true;
   treeGroup.add(mainTrunk);
 
-  // 2. 5 Rễ bạnh cổ thụ nổi gồ quanh gốc cây (bám chặt mặt thảo nguyên & nối xuống rễ dưới hồ)
   const buttressCount = 5;
   for (let b = 0; b < buttressCount; b++) {
     const angle = (b / buttressCount) * Math.PI * 2 + 0.35;
@@ -222,7 +220,6 @@ function buildAncientTrunk(treeGroup, rootCount, barkMat, vineBarkMat) {
     treeGroup.add(buttressMesh);
   }
 
-  // 3. 5 Dây leo Tử Đằng già xoắn bện quanh thân chính (thuôn dần từ gốc 0.21 -> ngọn 0.06)
   const vineCount = 5;
   for (let v = 0; v < vineCount; v++) {
     const vinePts = [];
@@ -260,6 +257,155 @@ function buildAncientTrunk(treeGroup, rootCount, barkMat, vineBarkMat) {
   return { trunkH, mainTrunkCurve };
 }
 
+// =========================================================================
+// PHẦN 3: HỆ CÀNH PHÂN CẤP (CÀNH LỚN = MỤC TIÊU, NHÁNH CON = THÀNH TỰU NHỎ)
+// =========================================================================
+function createSproutBudAndLeaf(isDone) {
+  const sproutGroup = new THREE.Group();
+
+  // Cặp lá kép lộc non xanh mướt
+  const tenderLeafMat = new THREE.MeshStandardMaterial({
+    color: isDone ? 0x65a30d : 0x84cc16,
+    emissive: 0x3f6212,
+    emissiveIntensity: 0.18,
+    roughness: 0.55,
+    side: THREE.DoubleSide
+  });
+  const bladeGeo = new THREE.SphereGeometry(0.11, 5, 4);
+  bladeGeo.scale(1.9, 0.14, 0.65);
+
+  for (let p = 0; p < 3; p++) {
+    const zOff = (p - 1) * 0.11;
+    [-1, 1].forEach(side => {
+      const leaf = new THREE.Mesh(bladeGeo, tenderLeafMat);
+      leaf.position.set(side * 0.14, 0.03, zOff);
+      leaf.rotation.y = side * 0.42;
+      leaf.rotation.z = side * 0.18;
+      sproutGroup.add(leaf);
+    });
+  }
+
+  // Nụ hoa hoặc chùm hoa mini buông rủ dưới nhánh con
+  const budLen = isDone ? 0.85 : 0.42;
+  const budGeo = new THREE.ConeGeometry(isDone ? 0.11 : 0.075, budLen, 7);
+  budGeo.rotateX(Math.PI); // Chúc mũi nhọn xuống dưới
+  const budMat = new THREE.MeshStandardMaterial({
+    color: isDone ? 0xc084fc : 0xf472b6,
+    emissive: isDone ? 0x9333ea : 0xdb2777,
+    emissiveIntensity: isDone ? 0.38 : 0.25,
+    roughness: 0.4
+  });
+  const budMesh = new THREE.Mesh(budGeo, budMat);
+  budMesh.position.y = -budLen / 2;
+  sproutGroup.add(budMesh);
+
+  flowerClusters.push({
+    mesh: sproutGroup,
+    phase: Math.random() * Math.PI * 2,
+    swayWeight: 0.9
+  });
+
+  return sproutGroup;
+}
+
+function buildHierarchicalBranches(treeGroup, tree, trunkH, mainTrunkCurve, canopyRadius, barkMat, vineBarkMat) {
+  const branches = tree.branches || [];
+  const totalBranches = branches.length;
+
+  // Các cành khung nền để cây cổ thụ luôn có vòm tán cân đối ngay cả khi mới có 1-2 mục tiêu
+  const structuralCount = Math.max(6, totalBranches);
+  const limbAnchors = [];
+
+  for (let i = 0; i < structuralCount; i++) {
+    // Góc vàng kết hợp phân tầng độ cao (từ 0.78 đến 0.98 thân cây) để cành không xòe phẳng lì như nan quạt
+    const tierRatio = (i % 3) / 2; // 3 tầng cao thấp đan xen: thấp (0), trung (0.5), đỉnh (1.0)
+    const trunkAttachT = 0.78 + tierRatio * 0.20;
+    const origin = mainTrunkCurve.getPointAt(trunkAttachT);
+
+    const angle = totalBranches > 0
+      ? (i / structuralCount) * Math.PI * 2 + (i % 2) * 0.18
+      : i * 2.39996;
+
+    const reach = canopyRadius * (0.76 + (1 - tierRatio) * 0.22 + (i % 2) * 0.08);
+    const riseH = 0.45 + tierRatio * 0.85;
+    const dipH = riseH - (0.35 - tierRatio * 0.25);
+
+    const midPt = new THREE.Vector3(
+      origin.x + Math.cos(angle - 0.08) * (reach * 0.46),
+      origin.y + riseH,
+      origin.z + Math.sin(angle - 0.08) * (reach * 0.46)
+    );
+    const tipPt = new THREE.Vector3(
+      origin.x + Math.cos(angle + 0.14) * reach,
+      origin.y + dipH,
+      origin.z + Math.sin(angle + 0.14) * reach
+    );
+
+    const limbCurve = new THREE.CatmullRomCurve3([origin.clone(), midPt, tipPt]);
+    const isGoalLimb = i < totalBranches;
+    const startRad = isGoalLimb ? 0.19 : 0.14;
+    const limbMesh = createTaperedTubeMesh(limbCurve, startRad, 0.032, 20, 9, barkMat, 0.7);
+    limbMesh.castShadow = true;
+    limbMesh.receiveShadow = true;
+    treeGroup.add(limbMesh);
+
+    limbAnchors.push({ limbCurve, angle, reach, tipPt });
+  }
+
+  // Gắn Mục tiêu (Cành Lớn) & Các Thành Tựu Trung Gian (Nhánh Con đâm chồi)
+  branches.forEach((branch, idx) => {
+    const anchor = limbAnchors[idx];
+    if (!anchor) return;
+    const { limbCurve, angle, reach, tipPt } = anchor;
+
+    // 1. Dựng các Nhánh Con (Milestones) mọc đâm chồi dọc theo thân Cành Lớn
+    const milestones = branch.milestones || [];
+    milestones.forEach((m, mIdx) => {
+      const attachT = Math.min(0.86, 0.34 + (mIdx / Math.max(1, milestones.length)) * 0.5);
+      const sproutOrigin = limbCurve.getPointAt(attachT);
+
+      // Nhánh con mọc so le sang hai bên cành lớn và hơi hướng lên đón nắng
+      const sideSign = mIdx % 2 === 0 ? 1 : -1;
+      const subAngle = angle + sideSign * (0.58 + (mIdx % 3) * 0.12);
+      const subLen = 0.85 + Math.min(0.55, reach * 0.16);
+
+      const subMid = new THREE.Vector3(
+        sproutOrigin.x + Math.cos(subAngle) * (subLen * 0.55),
+        sproutOrigin.y + 0.24,
+        sproutOrigin.z + Math.sin(subAngle) * (subLen * 0.55)
+      );
+      const subTip = new THREE.Vector3(
+        sproutOrigin.x + Math.cos(subAngle + sideSign * 0.15) * subLen,
+        sproutOrigin.y + 0.36,
+        sproutOrigin.z + Math.sin(subAngle + sideSign * 0.15) * subLen
+      );
+
+      const subCurve = new THREE.CatmullRomCurve3([sproutOrigin.clone(), subMid, subTip]);
+      const subMesh = createTaperedTubeMesh(subCurve, 0.068, 0.014, 12, 6, vineBarkMat, 0.75);
+      subMesh.castShadow = true;
+      treeGroup.add(subMesh);
+
+      // Gắn chồi lộc non & nụ hoa ở đầu nhánh con
+      const sproutHead = createSproutBudAndLeaf(m.done);
+      sproutHead.position.copy(subTip);
+      sproutHead.rotation.y = subAngle;
+      treeGroup.add(sproutHead);
+    });
+
+    // 2. Chùm hoa đại diện của Mục tiêu lớn ở đầu cành
+    const heroCluster = createLushWisteriaRaceme(branch.done ? 2.45 : 1.45, 0.2, branch.done);
+    heroCluster.position.copy(tipPt);
+    treeGroup.add(heroCluster);
+
+    // Thẻ nhãn hiển thị tên mục tiêu & tiến độ nhánh con (VD: "Tên mục tiêu [2/3]")
+    const mDone = milestones.filter(m => m.done).length;
+    const progressSuffix = milestones.length > 0 ? ` (${mDone}/${milestones.length})` : '';
+    const sprite = createCompactBranchTag(branch.text + progressSuffix, branch.done);
+    sprite.position.set(tipPt.x * 1.07, tipPt.y + 0.48, tipPt.z * 1.07);
+    treeGroup.add(sprite);
+  });
+}
+
 export function buildWisteriaTree(treeGroup, tree) {
   while (treeGroup.children.length > 0) treeGroup.remove(treeGroup.children[0]);
   flowerClusters.length = 0;
@@ -271,7 +417,6 @@ export function buildWisteriaTree(treeGroup, tree) {
   const doneBranches = tree.branches.filter(b => b.done).length;
   const completionRatio = totalBranches === 0 ? 0.35 : Math.max(0.25, doneBranches / totalBranches);
 
-  // Vật liệu vỏ gỗ cổ thụ có vân nổi sần sùi (Bump Map từ noise.js)
   const barkTex = getBarkTextures();
   const barkMat = new THREE.MeshStandardMaterial({
     color: 0x5c3d2e,
@@ -295,34 +440,9 @@ export function buildWisteriaTree(treeGroup, tree) {
   // PHẦN 2: Thân cổ thụ xoắn bện thuôn tự nhiên & rễ bạnh
   const { trunkH, mainTrunkCurve } = buildAncientTrunk(treeGroup, rootCount, barkMat, vineBarkMat);
 
-  // 3. MÁI VÒM CÀNH XÒE RỘNG
+  // PHẦN 3: Hệ Cành Phân Cấp (Cành lớn = Mục tiêu, Nhánh con = Thành tựu trung gian)
   const canopyRadius = 4.6 + completionRatio * 2.2;
-  const topOrigin = mainTrunkCurve.getPointAt(0.95);
-
-  const mainLimbCount = 10;
-  for (let i = 0; i < mainLimbCount; i++) {
-    const angle = (i / mainLimbCount) * Math.PI * 2 + 0.2;
-    const reach = canopyRadius * (0.78 + (i % 3) * 0.14);
-    const archY = trunkH + 0.75 + (i % 2) * 0.45;
-
-    const limbCurve = new THREE.CatmullRomCurve3([
-      topOrigin.clone(),
-      new THREE.Vector3(Math.cos(angle) * (reach * 0.45), archY + 0.35, Math.sin(angle) * (reach * 0.45)),
-      new THREE.Vector3(Math.cos(angle + 0.12) * reach, archY - 0.15, Math.sin(angle + 0.12) * reach)
-    ]);
-
-    const limbMesh = createTaperedTubeMesh(limbCurve, 0.15, 0.035, 16, 8, barkMat);
-    limbMesh.castShadow = true;
-    treeGroup.add(limbMesh);
-
-    const midPt = limbCurve.getPointAt(0.62);
-    const subAngle = angle + 0.55;
-    const subCurve = new THREE.CatmullRomCurve3([
-      midPt,
-      new THREE.Vector3(Math.cos(subAngle) * (reach * 0.85), archY + 0.1, Math.sin(subAngle) * (reach * 0.85))
-    ]);
-    treeGroup.add(createTaperedTubeMesh(subCurve, 0.08, 0.02, 10, 6, vineBarkMat));
-  }
+  buildHierarchicalBranches(treeGroup, tree, trunkH, mainTrunkCurve, canopyRadius, barkMat, vineBarkMat);
 
   // 4. BIỂN RÈM HOA TỬ ĐẰNG BUÔNG RỦ
   const totalCurtainClusters = Math.floor(55 + completionRatio * 95);
@@ -347,25 +467,6 @@ export function buildWisteriaTree(treeGroup, tree) {
       leafGroup.rotation.y = Math.random() * Math.PI * 2;
       treeGroup.add(leafGroup);
     }
-  }
-
-  // 5. NHÃN CÁC NHÁNH MỤC TIÊU
-  if (totalBranches > 0) {
-    tree.branches.forEach((branch, idx) => {
-      const angle = (idx / totalBranches) * Math.PI * 2;
-      const dist = canopyRadius * 0.92;
-      const bx = Math.cos(angle) * dist;
-      const bz = Math.sin(angle) * dist;
-      const by = trunkH + 0.45 + (idx % 3) * 0.32;
-
-      const heroCluster = createLushWisteriaRaceme(branch.done ? 2.4 : 1.5, 0.2, branch.done);
-      heroCluster.position.set(bx, by, bz);
-      treeGroup.add(heroCluster);
-
-      const sprite = createCompactBranchTag(branch.text, branch.done);
-      sprite.position.set(bx * 1.08, by + 0.45, bz * 1.08);
-      treeGroup.add(sprite);
-    });
   }
 }
 
@@ -440,10 +541,10 @@ function createWisteriaLeafSprig(scale = 0.65) {
 function createCompactBranchTag(text, isDone) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
-  canvas.width = 360;
+  canvas.width = 400;
   canvas.height = 68;
 
-  const x = 16, y = 12, w = 328, h = 44, r = 14;
+  const x = 14, y = 12, w = 372, h = 44, r = 14;
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.lineTo(x + w - r, y);
@@ -456,21 +557,21 @@ function createCompactBranchTag(text, isDone) {
   ctx.quadraticCurveTo(x, y, x + r, y);
   ctx.closePath();
 
-  ctx.fillStyle = isDone ? 'rgba(88, 28, 135, 0.72)' : 'rgba(15, 23, 42, 0.62)';
+  ctx.fillStyle = isDone ? 'rgba(88, 28, 135, 0.76)' : 'rgba(15, 23, 42, 0.66)';
   ctx.fill();
 
   ctx.strokeStyle = isDone ? 'rgba(232, 121, 249, 0.85)' : 'rgba(148, 163, 184, 0.55)';
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  ctx.font = 'bold 20px Segoe UI, sans-serif';
+  ctx.font = 'bold 19px Segoe UI, sans-serif';
   ctx.fillStyle = isDone ? '#fdf4ff' : '#e2e8f0';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const label = (isDone ? '🪻 ' : '• ') + (text.length > 16 ? text.slice(0, 16) + '...' : text);
-  ctx.fillText(label, 180, 34);
+  const label = (isDone ? '🪻 ' : '• ') + (text.length > 22 ? text.slice(0, 22) + '...' : text);
+  ctx.fillText(label, 200, 34);
 
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true }));
-  sprite.scale.set(2.3, 0.44, 1);
+  sprite.scale.set(2.5, 0.44, 1);
   return sprite;
 }
