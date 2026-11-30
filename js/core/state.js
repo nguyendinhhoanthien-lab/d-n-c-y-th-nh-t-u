@@ -1,5 +1,7 @@
 // --- NHÁNH LÕI 1: MÔ HÌNH PHÂN TẦNG PHÁT TRIỂN, TỐC ĐỘ SINH TRƯỞNG & GIỚI HẠN NGỌN ---
 
+import { getSimProgressOverride } from './admin-mode.js';
+
 const STORAGE_KEY = 'achievement_tree_data_v1';
 
 const appState = {
@@ -31,10 +33,9 @@ export function addDaysStr(dateStr, days) {
   return d.toISOString().split('T')[0];
 }
 
-// Chuyển đổi dữ liệu cũ (nếu có) sang kiến trúc Phân Tầng mới mà không làm mất dữ liệu
 function normalizeTreeData(tree) {
   if (!tree) return;
-  if (!Array.isArray(tree.roots)) tree.roots = []; // Rễ = Thành tựu đã đạt được
+  if (!Array.isArray(tree.roots)) tree.roots = [];
 
   if (!Array.isArray(tree.tiers) || tree.tiers.length === 0) {
     tree.tiers = [
@@ -45,7 +46,6 @@ function normalizeTreeData(tree) {
     ];
   }
 
-  // Migrating từ cấu trúc branches cũ sang paths (Cành lớn) -> stages (Nhánh) -> habits (Nhánh nhỏ)
   if (!Array.isArray(tree.paths)) {
     const oldBranches = Array.isArray(tree.branches) ? tree.branches : [];
     tree.paths = [
@@ -82,9 +82,6 @@ function normalizeTreeData(tree) {
   });
 }
 
-// =========================================================================
-// THUẬT TOÁN TÍNH TỐC ĐỘ PHÁT TRIỂN, PHÂN TẦNG & THỜI HẠN CHẠM NGỌN
-// =========================================================================
 export function computeGrowthMetrics(tree) {
   if (!tree) {
     return {
@@ -107,11 +104,9 @@ export function computeGrowthMetrics(tree) {
 
   normalizeTreeData(tree);
 
-  // 1. Nội lực Rễ Thành Tựu (roots): Rễ càng nhiều & chi chít -> gia tốc càng cao
   const rootCount = tree.roots.length;
-  const rootPower = Math.min(100, rootCount * 12); // Tối đa 100 điểm nội lực rễ
+  const rootPower = Math.min(100, rootCount * 12);
 
-  // 2. Thống kê Cành Lớn (paths) -> Nhánh Vừa (stages) -> Nhánh Nhỏ (habits & tần suất)
   let totalStages = 0;
   let doneStages = 0;
   let totalHabitTicks = 0;
@@ -133,13 +128,14 @@ export function computeGrowthMetrics(tree) {
     ? Math.min(100, (totalHabitTicks / totalHabitTarget) * 100)
     : Math.min(100, totalHabitTicks * 15);
 
-  // 3. Điểm sinh trưởng tổng hợp quyết định chiều cao các tầng thân (0% -> 100% chạm ngọn)
-  // Rễ thành tựu (35%) + Nhánh giai đoạn (40%) + Nhánh nhỏ thói quen & tần suất (25%)
   const rawProgress = rootPower * 0.35 + stageCompletion * 0.40 + habitMomentum * 0.25;
-  const totalProgress = Math.min(100, Math.round(rawProgress));
+  const simOverride = getSimProgressOverride();
+  const totalProgress = simOverride !== null
+    ? Math.max(0, Math.min(100, simOverride))
+    : Math.min(100, Math.round(rawProgress));
+
   const isCrownReached = totalProgress >= 100;
 
-  // 4. Xác định Tầng Thân hiện tại của con người
   let currentTierIndex = 0;
   for (let i = 0; i < tree.tiers.length; i++) {
     if (totalProgress >= (i === 0 ? 0 : tree.tiers[i - 1].threshold)) {
@@ -148,8 +144,6 @@ export function computeGrowthMetrics(tree) {
   }
   if (isCrownReached) currentTierIndex = tree.tiers.length - 1;
 
-  // 5. Tốc độ phát triển (Growth Velocity): Phụ thuộc trực tiếp vào độ dày Rễ Thành Tựu + Tần suất Nhánh Nhỏ
-  // Hệ số tốc độ từ 0.5x (chậm) đến 3.0x (bứt tốc nhờ rễ sâu & thói quen đều)
   const velocityScore = Number((0.6 + (rootCount * 0.14) + (totalHabitTicks * 0.04)).toFixed(2));
   let velocityLabel = 'Bình ổn (1.0x)';
   if (velocityScore >= 2.2) velocityLabel = `Thần tốc (${velocityScore}x)`;
@@ -157,7 +151,6 @@ export function computeGrowthMetrics(tree) {
   else if (velocityScore < 0.9) velocityLabel = `Khởi động (${velocityScore}x)`;
   else velocityLabel = `Ổn định (${velocityScore}x)`;
 
-  // 6. Thời hạn phân tầng động dựa vào tốc độ phát triển thực tế
   const baseRemainingDays = Math.max(1, Math.ceil((new Date(tree.endDate) - new Date(getTodayStr())) / (1000 * 60 * 60 * 24)));
   const remainingPercent = Math.max(0, 100 - totalProgress);
   const estimatedDaysToCrown = isCrownReached
@@ -203,13 +196,11 @@ export function loadState() {
         { id: 't3', name: 'Tầng 3: Làm chủ & Chuyên sâu', threshold: 85 },
         { id: 't4', name: 'Đỉnh Ngọn: Viên mãn & Ngừng cao', threshold: 100 }
       ],
-      // RỄ = THÀNH TỰU ĐÃ ĐẠT ĐƯỢC (càng nhiều càng đẩy nhanh tốc độ lên tầng)
       roots: [
         { id: 'r1', text: 'Hoàn thành nền tảng kiến trúc Web 3D', date: today },
         { id: 'r2', text: 'Xây dựng kỷ luật tự học mỗi tối', date: today },
         { id: 'r3', text: 'Triển khai thành công bản chạy đầu tiên', date: today }
       ],
-      // CÀNH LỚN (Con đường) -> NHÁNH (Giai đoạn) -> NHÁNH NHỎ (Thói quen & Tần suất)
       paths: [
         {
           id: 'p1',
@@ -342,7 +333,6 @@ export function updateDeadline(newDate) {
   }
 }
 
-// --- 1. RỄ = THÀNH TỰU ĐẠT ĐƯỢC ---
 export function addAchievementRoot(text) {
   if (!text || !text.trim()) return null;
   const tree = getActiveTree();
@@ -359,7 +349,6 @@ export function removeAchievementRoot(id) {
   notifyChange();
 }
 
-// --- 2. CÀNH LỚN = CON ĐƯỜNG CÔNG VIỆC ---
 export function addWorkPath(name, tierIndex = 0) {
   if (!name || !name.trim()) return null;
   const tree = getActiveTree();
@@ -378,7 +367,6 @@ export function removeWorkPath(pathId) {
   return true;
 }
 
-// --- 3. NHÁNH VỪA = GIAI ĐOẠN CÔNG VIỆC ---
 export function addWorkStage(pathId, stageName) {
   if (!stageName || !stageName.trim()) return null;
   const tree = getActiveTree();
@@ -411,7 +399,6 @@ export function removeWorkStage(pathId, stageId) {
   notifyChange();
 }
 
-// --- 4. NHÁNH NHỎ = THÓI QUEN & TẦN SUẤT THUỘC GIAI ĐOẠN ĐÓ ---
 export function addStageHabit(pathId, stageId, habitName, targetFreq = 7) {
   if (!habitName || !habitName.trim()) return null;
   const tree = getActiveTree();
