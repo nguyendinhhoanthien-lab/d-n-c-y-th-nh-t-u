@@ -33,13 +33,13 @@ function loadState() {
       roots: [
         { id: 'r1', text: 'Code 1 tiếng mỗi tối', date: today },
         { id: 'r2', text: 'Tách kiến trúc web thành 4 module', date: today },
-        { id: 'r3', text: 'Thực hành hiệu ứng hoạt ảnh CSS', date: today }
+        { id: 'r3', text: 'Nâng cấp đồ họa 3D siêu thực', date: today }
       ],
       branches: [
         { id: 'b1', text: 'Xây dựng khung HTML/CSS', done: true },
-        { id: 'b2', text: 'Nâng cấp cây Tử Đằng SVG', done: true },
+        { id: 'b2', text: 'Dựng mô hình Cây Tử Đằng 3D', done: true },
         { id: 'b3', text: 'Tích hợp hệ thống nhận lệnh', done: false },
-        { id: 'b4', text: 'Đẩy code lên GitHub', done: false }
+        { id: 'b4', text: 'Đẩy code lên GitHub Pages', done: false }
       ]
     };
     appState.trees = [sampleTree];
@@ -54,7 +54,6 @@ function saveState() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
 }
 
-// --- STREAK LOGIC ---
 function validateStreak() {
   if (!appState.lastActiveDate) return;
   const today = getTodayStr();
@@ -78,7 +77,6 @@ function recordActivity() {
   saveState();
 }
 
-// --- TREE OPERATIONS ---
 function getActiveTree() {
   return appState.trees.find(t => t.id === appState.activeTreeId) || appState.trees[0];
 }
@@ -126,7 +124,6 @@ function updateDeadline(newDate) {
   }
 }
 
-// --- ROOTS (PROCESS) ---
 function addRoot(text) {
   if (!text.trim()) return;
   const tree = getActiveTree();
@@ -153,7 +150,6 @@ function removeRoot(id) {
   render();
 }
 
-// --- BRANCHES (TASKS) ---
 function addBranch(text) {
   if (!text.trim()) return;
   const tree = getActiveTree();
@@ -194,7 +190,6 @@ function removeBranch(id) {
   render();
 }
 
-// --- COMMAND PARSER ---
 function logCmd(msg) {
   document.getElementById('cmdLog').textContent = msg;
 }
@@ -261,7 +256,6 @@ function handleCommand() {
   }
 }
 
-// --- UI RENDER ---
 function render() {
   const tree = getActiveTree();
   if (!tree) return;
@@ -322,11 +316,9 @@ function render() {
     </li>
   `).join('');
 
-  // Gọi hàm vẽ từ file tree-renderer.js
   renderTreeSVG(tree);
 }
 
-// --- MODAL ---
 function openModal() {
   const today = getTodayStr();
   document.getElementById('newTreeName').value = '';
@@ -348,6 +340,5 @@ function createTreeFromModal() {
   closeModal();
 }
 
-// Khởi chạy ứng dụng
 loadState();
 render();
