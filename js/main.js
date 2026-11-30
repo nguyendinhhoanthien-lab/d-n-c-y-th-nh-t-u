@@ -2,7 +2,7 @@
 
 import { loadState, subscribe, getActiveTree } from './core/state.js';
 import { bindUIEvents, renderUI, logCommandMessage } from './ui/dom-controller.js';
-import { init3DScene, update3DTree, toggleDayNightPreview } from './graphics/scene-manager.js';
+import { init3DScene, update3DTree, toggleDayNightPreview, focusCameraView } from './graphics/scene-manager.js';
 import { getLifeGoalText, setLifeGoalText } from './graphics/tree-builder.js';
 import { toggleAmbientSound, playChimeBell } from './audio/sound-engine.js';
 
@@ -19,6 +19,14 @@ function initApp() {
   init3DScene();
   bindUIEvents(() => {
     toggleDayNightPreview();
+  });
+
+  // 3 nút bay góc nhìn nhanh: Toàn cảnh Đại Thụ / Soi Tầng & Nhánh / Lặn ngắm Rễ Thành Tựu
+  document.querySelectorAll('[data-cam-view]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const view = btn.getAttribute('data-cam-view');
+      focusCameraView(view);
+    });
   });
 
   // Nút bật/tắt âm thanh gió, suối & tiếng cá Koi nhảy
