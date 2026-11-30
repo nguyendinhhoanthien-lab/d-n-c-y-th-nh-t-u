@@ -1,4 +1,4 @@
-// --- NHÁNH ĐỒ HỌA 2: BẦU TRỜI, MẶT TRỜI/TRĂNG, NÚI KHOÉT HẺM & 2 THÁC TỪ HỒ TRÊN NÚI ---
+// --- NHÁNH ĐỒ HỌA 2: BẦU TRỜI, MẶT TRỜI/TRĂNG, NÚI KHOÉT HẺM & 2 THÁC (TỈ LỆ 1 CÂY = 500 NGƯỜI) ---
 
 import { fbmNoise, createWaterNormalTexture } from './noise.js';
 
@@ -9,10 +9,10 @@ let manualNightOverride = null;
 const reedClusters = [];
 const waterfalls = [];
 
-// 2 góc tọa độ cố định của 2 ngọn thác để đồng bộ giữa lưới địa hình núi & dòng nước
+// 2 ngọn thác hùng vĩ đổ từ hồ trên đỉnh núi xuống đầm hồ lớn (quy mô 1 cây = 500 người)
 const WATERFALL_SPECS = [
-  { angle: -Math.PI * 0.68, lakeR: 46, lakeY: 11.2, width: 3.4 },
-  { angle: -Math.PI * 0.32, lakeR: 46, lakeY: 10.4, width: 3.0 }
+  { angle: -Math.PI * 0.68, lakeR: 175, lakeY: 44.0, width: 13.0 },
+  { angle: -Math.PI * 0.32, lakeR: 175, lakeY: 40.0, width: 11.5 }
 ];
 
 function angularDiff(a, b) {
@@ -27,11 +27,11 @@ export function buildSkyDome(scene) {
   skyUniforms = {
     topColor: { value: new THREE.Color(0x0284c7) },
     bottomColor: { value: new THREE.Color(0xe0f2fe) },
-    offset: { value: 12 },
+    offset: { value: 45 },
     exponent: { value: 0.65 }
   };
 
-  const skyGeo = new THREE.SphereGeometry(140, 32, 24);
+  const skyGeo = new THREE.SphereGeometry(620, 32, 24);
   const skyMat = new THREE.ShaderMaterial({
     uniforms: skyUniforms,
     vertexShader: `
@@ -58,33 +58,36 @@ export function buildSkyDome(scene) {
   });
   scene.add(new THREE.Mesh(skyGeo, skyMat));
 
-  const starCount = 600;
+  const starCount = 900;
   const starPos = new Float32Array(starCount * 3);
   for (let i = 0; i < starCount; i++) {
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.acos(Math.random() * 0.85);
-    const r = 125;
+    const r = 560;
     starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-    starPos[i * 3 + 1] = r * Math.cos(phi) + 5;
+    starPos[i * 3 + 1] = r * Math.cos(phi) + 15;
     starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
   }
   const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-  starField = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xf8fafc, size: 0.55, transparent: true, opacity: 0.85 }));
+  starField = new THREE.Points(
+    starGeo,
+    new THREE.PointsMaterial({ color: 0xf8fafc, size: 1.8, transparent: true, opacity: 0.85 })
+  );
   scene.add(starField);
 }
 
 export function setupCelestialBodies(scene) {
-  hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e3a8a, 0.75);
+  hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e3a8a, 0.78);
   scene.add(hemiLight);
 
   sunLight = new THREE.DirectionalLight(0xfffbeb, 1.45);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.width = 2048;
   sunLight.shadow.mapSize.height = 2048;
-  sunLight.shadow.camera.near = 1;
-  sunLight.shadow.camera.far = 160;
-  const d = 56;
+  sunLight.shadow.camera.near = 5;
+  sunLight.shadow.camera.far = 520;
+  const d = 140;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
   sunLight.shadow.camera.top = d;
@@ -95,16 +98,15 @@ export function setupCelestialBodies(scene) {
   moonLight = new THREE.DirectionalLight(0xc7d2fe, 0.85);
   scene.add(moonLight);
 
-  sunMesh = new THREE.Mesh(new THREE.SphereGeometry(2.0, 32, 32), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-  sunMesh.add(new THREE.Mesh(new THREE.SphereGeometry(3.2, 32, 32), new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.22 })));
+  sunMesh = new THREE.Mesh(new THREE.SphereGeometry(7.5, 32, 32), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+  sunMesh.add(new THREE.Mesh(new THREE.SphereGeometry(12.0, 32, 32), new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.22 })));
   scene.add(sunMesh);
 
-  moonMesh = new THREE.Mesh(new THREE.SphereGeometry(1.5, 32, 32), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
-  moonMesh.add(new THREE.Mesh(new THREE.SphereGeometry(2.5, 32, 32), new THREE.MeshBasicMaterial({ color: 0xc7d2fe, transparent: true, opacity: 0.18 })));
+  moonMesh = new THREE.Mesh(new THREE.SphereGeometry(5.5, 32, 32), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+  moonMesh.add(new THREE.Mesh(new THREE.SphereGeometry(9.2, 32, 32), new THREE.MeshBasicMaterial({ color: 0xc7d2fe, transparent: true, opacity: 0.18 })));
   scene.add(moonMesh);
 }
 
-// Tạo vân bọt nước thác chảy tự nhiên (không bị kẻ sọc dọc)
 function createWaterfallFoamTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -120,7 +122,6 @@ function createWaterfallFoamTexture() {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
 
-  // Vẽ các dải bọt trắng & tia nước đan xen ngẫu nhiên
   for (let i = 0; i < 420; i++) {
     const x = Math.random() * 256;
     const y = Math.random() * 256;
@@ -138,7 +139,6 @@ function createWaterfallFoamTexture() {
   return tex;
 }
 
-// Dựng Hồ trên đỉnh núi + Dải thác chảy bám sát sườn hẻm núi + Sương mù chân thác
 function buildCarvedWaterfall(scene, spec) {
   const { angle, lakeR, lakeY, width } = spec;
   const dirX = Math.cos(angle);
@@ -158,8 +158,8 @@ function buildCarvedWaterfall(scene, spec) {
     side: THREE.DoubleSide
   });
 
-  // 1. Mặt hồ nước nằm gọn trong lòng chảo trên núi cao (tại r = lakeR)
-  const lakeGeo = new THREE.CircleGeometry(5.6, 32);
+  // 1. Hồ trên đỉnh núi cao
+  const lakeGeo = new THREE.CircleGeometry(21.0, 32);
   lakeGeo.rotateX(-Math.PI / 2);
   const upperLake = new THREE.Mesh(lakeGeo, new THREE.MeshStandardMaterial({
     color: 0x0284c7,
@@ -173,10 +173,10 @@ function buildCarvedWaterfall(scene, spec) {
   upperLake.position.set(dirX * lakeR, lakeY, dirZ * lakeR);
   scene.add(upperLake);
 
-  // 2. Dải thác dạng lụa trải bám sát mặt dốc khe núi từ r = 42 (miệng hồ) xuống r = 27.5 (chân núi)
-  const steps = 28;
-  const startR = lakeR - 3.6; // Miệng tràn của hồ trên núi (r ~ 42.4)
-  const endR = 27.5;          // Chân núi dưới mặt hồ lớn
+  // 2. Dải thác đổ từ r = 161 xuống chân núi r = 105
+  const steps = 32;
+  const startR = lakeR - 14.0;
+  const endR = 105.0;
   const positions = [];
   const uvs = [];
   const indices = [];
@@ -184,24 +184,19 @@ function buildCarvedWaterfall(scene, spec) {
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const r = startR + (endR - startR) * t;
-
-    // Độ cao dốc bậc thang tự nhiên khớp với khe núi đã khoét
-    const baseSlope = lakeY * Math.pow(1 - t, 1.32) - 0.15 * t;
-    const cascadeStep = Math.sin(t * Math.PI * 4) * 0.28 * (1 - t);
+    const baseSlope = lakeY * Math.pow(1 - t, 1.32) - 0.5 * t;
+    const cascadeStep = Math.sin(t * Math.PI * 4) * 1.1 * (1 - t);
     const y = baseSlope + cascadeStep;
-
-    // Dòng thác mở rộng tự nhiên từ trên xuống dưới (như dải lụa xòe)
     const halfW = width * (0.45 + t * 0.55) * 0.5;
 
     const cx = dirX * r;
     const cz = dirZ * r;
 
-    // Mép trái & mép phải của dải nước (hơi võng ở giữa)
-    positions.push(cx - perpX * halfW, y + 0.18, cz - perpZ * halfW);
-    positions.push(cx + perpX * halfW, y + 0.18, cz + perpZ * halfW);
+    positions.push(cx - perpX * halfW, y + 0.6, cz - perpZ * halfW);
+    positions.push(cx + perpX * halfW, y + 0.6, cz + perpZ * halfW);
 
-    uvs.push(0, t * 3.5);
-    uvs.push(1, t * 3.5);
+    uvs.push(0, t * 4.0);
+    uvs.push(1, t * 4.0);
 
     if (i < steps) {
       const row1 = i * 2;
@@ -216,25 +211,19 @@ function buildCarvedWaterfall(scene, spec) {
   ribbonGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   ribbonGeo.setIndex(indices);
   ribbonGeo.computeVertexNormals();
+  scene.add(new THREE.Mesh(ribbonGeo, streamMat));
 
-  const streamMesh = new THREE.Mesh(ribbonGeo, streamMat);
-  scene.add(streamMesh);
-
-  // 3. Đám mây sương bọt nước trắng xóa bốc lên ở chân thác (tại r ~ 28.2)
+  // 3. Mây sương mù trắng xóa ở chân thác (tại r ~ 108)
   const mistGroup = new THREE.Group();
-  const mistMat = new THREE.MeshBasicMaterial({
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.42
-  });
+  const mistMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42 });
   const mistPuffs = [];
-  for (let m = 0; m < 7; m++) {
-    const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(0.9 + (m % 3) * 0.35, 1), mistMat);
-    const offsetSide = (m - 3) * 0.75;
+  for (let m = 0; m < 8; m++) {
+    const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(3.4 + (m % 3) * 1.3, 1), mistMat);
+    const offsetSide = (m - 3.5) * 2.8;
     puff.position.set(
-      dirX * 28.2 + perpX * offsetSide,
-      0.35 + (m % 2) * 0.3,
-      dirZ * 28.2 + perpZ * offsetSide
+      dirX * 108 + perpX * offsetSide,
+      1.3 + (m % 2) * 1.1,
+      dirZ * 108 + perpZ * offsetSide
     );
     puff.scale.set(1.4, 0.65, 1.2);
     mistGroup.add(puff);
@@ -242,8 +231,7 @@ function buildCarvedWaterfall(scene, spec) {
   }
   scene.add(mistGroup);
 
-  // Vòng sóng bọt lan tỏa trên mặt hồ lớn
-  const foamGeo = new THREE.RingGeometry(0.8, 3.4, 28);
+  const foamGeo = new THREE.RingGeometry(3.0, 12.5, 32);
   foamGeo.rotateX(-Math.PI / 2);
   const foamMesh = new THREE.Mesh(foamGeo, new THREE.MeshBasicMaterial({
     color: 0xf0f9ff,
@@ -251,34 +239,35 @@ function buildCarvedWaterfall(scene, spec) {
     opacity: 0.65,
     side: THREE.DoubleSide
   }));
-  foamMesh.position.set(dirX * 28.0, 0.04, dirZ * 28.0);
+  foamMesh.position.set(dirX * 107, 0.12, dirZ * 107);
   scene.add(foamMesh);
 
   waterfalls.push({ tex: wfTex, foam: foamMesh, mistPuffs, phase: Math.random() * 6 });
 }
 
 export function buildNaturalEnvironment(scene) {
-  // 1. Mặt hồ nước lớn
+  // 1. Đầm hồ nước lớn bán kính 270m (trong suốt vừa đủ để lặn ngắm mạng lưới Rễ Thành Tựu sâu 45m)
   waterNormalMap = createWaterNormalTexture();
-  const waterGeo = new THREE.CircleGeometry(72, 96);
+  waterNormalMap.repeat.set(36, 36);
+  const waterGeo = new THREE.CircleGeometry(270, 96);
   waterGeo.rotateX(-Math.PI / 2);
   waterMesh = new THREE.Mesh(waterGeo, new THREE.MeshStandardMaterial({
     color: 0x0369a1,
     emissive: 0x0c4a6e,
     emissiveIntensity: 0.18,
     roughness: 0.15,
-    metalness: 0.68,
+    metalness: 0.65,
     normalMap: waterNormalMap,
-    normalScale: new THREE.Vector2(0.35, 0.35),
+    normalScale: new THREE.Vector2(0.4, 0.4),
     transparent: true,
-    opacity: 0.38
+    opacity: 0.34
   }));
   waterMesh.receiveShadow = true;
   scene.add(waterMesh);
 
-  // 2. Dãy núi tự nhiên với CHÂN NÚI CẮM ĐÁY HỒ + KHOÉT HẺM NÚI & LÒNG CHẢO CHO 2 THÁC
-  const innerR = 27.5, outerR = 76;
-  const mountainGeo = new THREE.RingGeometry(innerR, outerR, 220, 34);
+  // 2. Dãy núi hùng vĩ bao quanh (từ 105m đến 310m)
+  const innerR = 105, outerR = 310;
+  const mountainGeo = new THREE.RingGeometry(innerR, outerR, 220, 36);
   mountainGeo.rotateX(-Math.PI / 2);
 
   const posAttr = mountainGeo.attributes.position;
@@ -296,7 +285,6 @@ export function buildNaturalEnvironment(scene) {
     const angle = Math.atan2(v.z, v.x);
     const dist = Math.sqrt(v.x * v.x + v.z * v.z);
 
-    // Uốn lượn bờ hồ tự nhiên (giảm biên độ uốn tại cửa thác để thác bám sát chân núi)
     let coastDamping = 1.0;
     WATERFALL_SPECS.forEach(wf => {
       const dAng = Math.abs(angularDiff(angle, wf.angle));
@@ -304,45 +292,40 @@ export function buildNaturalEnvironment(scene) {
     });
 
     const organicCoastShift = coastDamping * (
-      Math.sin(angle * 3.0 + 0.5) * 2.8 +
-      Math.cos(angle * 5.0 - 1.1) * 1.9 +
-      (fbmNoise(Math.cos(angle) * 2.2, Math.sin(angle) * 2.2, 3) - 0.5) * 4.2
+      Math.sin(angle * 3.0 + 0.5) * 10.5 +
+      Math.cos(angle * 5.0 - 1.1) * 7.2 +
+      (fbmNoise(Math.cos(angle) * 2.2, Math.sin(angle) * 2.2, 3) - 0.5) * 16.0
     );
 
     const radialRatio = Math.max(0, Math.min(1, (dist - innerR) / (outerR - innerR)));
-    const n1 = fbmNoise(v.x * 0.065 + 4.2, v.z * 0.065 + 1.7, 5);
-    const n2 = fbmNoise(v.x * 0.18, v.z * 0.18, 3) * 0.25;
+    const n1 = fbmNoise(v.x * 0.018 + 4.2, v.z * 0.018 + 1.7, 5);
+    const n2 = fbmNoise(v.x * 0.048, v.z * 0.048, 3) * 0.25;
     const ridge = Math.pow(Math.sin(radialRatio * Math.PI), 1.15);
 
-    let elevation = -1.6 + ridge * (6.2 + Math.pow(n1 + n2, 1.45) * 21.5);
+    let elevation = -6.0 + ridge * (24.0 + Math.pow(n1 + n2, 1.45) * 82.0);
 
-    // ĐẮP ĐỈNH NÚI & KHOÉT LÒNG CHẢO + KHE SUỐI TẠI 2 VỊ TRÍ THÁC NƯỚC
     WATERFALL_SPECS.forEach(wf => {
       const dAng = Math.abs(angularDiff(angle, wf.angle));
       if (dAng < 0.26) {
-        const angFactor = Math.cos((dAng / 0.26) * (Math.PI / 2)); // 1 ở tâm thác -> 0 ở rìa núi
-
-        // Đắp khối núi bao quanh hồ trên cao (tại r = 34..62)
-        const peakEnv = Math.exp(-Math.pow((dist - 47) / 14, 2));
-        const targetPeak = (wf.lakeY + 5.2) * peakEnv;
+        const angFactor = Math.cos((dAng / 0.26) * (Math.PI / 2));
+        const peakEnv = Math.exp(-Math.pow((dist - 178) / 52, 2));
+        const targetPeak = (wf.lakeY + 20.0) * peakEnv;
         elevation = Math.max(elevation, elevation * (1 - angFactor) + targetPeak * angFactor);
 
-        // Khoét lòng chảo tròn chứa hồ trên núi (tâm tại r = wf.lakeR, bán kính 6.2m)
         const distToLakeCenter = Math.sqrt(
           Math.pow(v.x - Math.cos(wf.angle) * wf.lakeR, 2) +
           Math.pow(v.z - Math.sin(wf.angle) * wf.lakeR, 2)
         );
-        if (distToLakeCenter < 6.5) {
-          const basinT = 1 - distToLakeCenter / 6.5;
-          const basinFloor = wf.lakeY - 0.85;
+        if (distToLakeCenter < 24.5) {
+          const basinT = 1 - distToLakeCenter / 24.5;
+          const basinFloor = wf.lakeY - 3.2;
           elevation = elevation * (1 - basinT) + basinFloor * basinT;
         }
 
-        // Xẻ khe hẻm núi hình chữ V dọc từ hồ trên cao (r = 43) xuống chân núi (r = 27.5)
-        if (dist >= 27.5 && dist <= 43.5 && dAng < 0.11) {
+        if (dist >= 105 && dist <= 165 && dAng < 0.11) {
           const gorgeT = 1 - dAng / 0.11;
-          const slopeT = Math.max(0, Math.min(1, (dist - 27.5) / (42.4 - 27.5)));
-          const gorgeBed = wf.lakeY * Math.pow(slopeT, 1.32) - 0.55;
+          const slopeT = Math.max(0, Math.min(1, (dist - 105) / (161 - 105)));
+          const gorgeBed = wf.lakeY * Math.pow(slopeT, 1.32) - 2.0;
           elevation = elevation * (1 - gorgeT * 0.92) + gorgeBed * (gorgeT * 0.92);
         }
       }
@@ -351,10 +334,10 @@ export function buildNaturalEnvironment(scene) {
     const scaleRadius = (dist + organicCoastShift * (1 - radialRatio * 0.7)) / dist;
     posAttr.setXYZ(i, v.x * scaleRadius, elevation, v.z * scaleRadius);
 
-    if (elevation < 0.1) tempColor.lerpColors(colorBed, colorShore, Math.max(0, (elevation + 1.6) / 1.7));
-    else if (elevation < 2.2) tempColor.lerpColors(colorShore, colorForest, elevation / 2.2);
-    else if (elevation < 9.0) tempColor.lerpColors(colorForest, colorPine, (elevation - 2.2) / 6.8);
-    else tempColor.lerpColors(colorPine, colorRock, Math.min(1, (elevation - 9.0) / 6.5));
+    if (elevation < 0.4) tempColor.lerpColors(colorBed, colorShore, Math.max(0, (elevation + 6.0) / 6.4));
+    else if (elevation < 8.5) tempColor.lerpColors(colorShore, colorForest, elevation / 8.5);
+    else if (elevation < 34.0) tempColor.lerpColors(colorForest, colorPine, (elevation - 8.5) / 25.5);
+    else tempColor.lerpColors(colorPine, colorRock, Math.min(1, (elevation - 34.0) / 26.0));
 
     colors[i * 3] = tempColor.r;
     colors[i * 3 + 1] = tempColor.g;
@@ -368,26 +351,25 @@ export function buildNaturalEnvironment(scene) {
   mountainRange.receiveShadow = true;
   scene.add(mountainRange);
 
-  // 3. Dựng dòng nước & hồ trên núi khớp khít 100% vào 2 hẻm núi vừa khoét
   waterfalls.length = 0;
   WATERFALL_SPECS.forEach(spec => buildCarvedWaterfall(scene, spec));
 
-  // 4. Hòn đảo thảo nguyên xanh mướt dưới gốc cây Tử Đằng
+  // 3. ĐẢO THẢO NGUYÊN RỘNG LỚN (Bán kính 26m — Tỉ lệ 1 Cây = 500 người)
   const islandGroup = new THREE.Group();
-  const meadowGeo = new THREE.CylinderGeometry(4.8, 5.6, 0.55, 48, 4);
+  const meadowGeo = new THREE.CylinderGeometry(25.5, 29.0, 2.2, 64, 6);
   const mPos = meadowGeo.attributes.position;
   const mv = new THREE.Vector3();
   for (let i = 0; i < mPos.count; i++) {
     mv.fromBufferAttribute(mPos, i);
     const a = Math.atan2(mv.z, mv.x);
     const r = Math.sqrt(mv.x * mv.x + mv.z * mv.z);
-    if (r > 1.0) {
+    if (r > 5.0) {
       const wobble = 1 + Math.sin(a * 4) * 0.08 + Math.cos(a * 7) * 0.05;
       mv.x *= wobble;
       mv.z *= wobble;
     }
     if (mv.y > 0) {
-      mv.y += fbmNoise(mv.x * 0.5, mv.z * 0.5, 2) * 0.06;
+      mv.y += fbmNoise(mv.x * 0.14, mv.z * 0.14, 2) * 0.35;
     }
     mPos.setXYZ(i, mv.x, mv.y, mv.z);
   }
@@ -398,29 +380,31 @@ export function buildNaturalEnvironment(scene) {
   meadowMesh.receiveShadow = true;
   islandGroup.add(meadowMesh);
 
+  // Các tảng đá lớn quanh bệ rễ đại thụ (bán kính 5.5m)
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.9 });
-  for (let r = 0; r < 5; r++) {
-    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42 + (r % 2) * 0.18, 1), stoneMat);
-    const ang = (r / 5) * Math.PI * 2 + 0.4;
-    rock.position.set(Math.cos(ang) * 1.1, 0.24, Math.sin(ang) * 1.1);
-    rock.scale.set(1.15, 0.55, 0.95);
+  for (let r = 0; r < 7; r++) {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.6 + (r % 2) * 0.7, 1), stoneMat);
+    const ang = (r / 7) * Math.PI * 2 + 0.4;
+    rock.position.set(Math.cos(ang) * 5.6, 0.95, Math.sin(ang) * 5.6);
+    rock.scale.set(1.2, 0.55, 0.95);
     rock.castShadow = true;
     rock.receiveShadow = true;
     islandGroup.add(rock);
   }
 
+  // Thảm cỏ dại & hoa đồng nội rải khắp đảo 25m
   const grassMat = new THREE.MeshStandardMaterial({ color: 0x65a30d, roughness: 0.75, side: THREE.DoubleSide });
   const flowerColors = [0xfef08a, 0xfda4af, 0xffffff, 0x93c5fd, 0xfdba74];
 
-  for (let g = 0; g < 65; g++) {
+  for (let g = 0; g < 160; g++) {
     const angle = Math.random() * Math.PI * 2;
-    const dist = 1.2 + Math.random() * 3.4;
+    const dist = 6.2 + Math.random() * 17.5;
     const tuft = new THREE.Group();
-    tuft.position.set(Math.cos(angle) * dist, 0.25, Math.sin(angle) * dist);
+    tuft.position.set(Math.cos(angle) * dist, 1.08, Math.sin(angle) * dist);
 
     for (let b = 0; b < 4; b++) {
-      const h = 0.18 + Math.random() * 0.22;
-      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.02, h, 3), grassMat);
+      const h = 0.32 + Math.random() * 0.38;
+      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.04, h, 3), grassMat);
       blade.position.y = h / 2;
       blade.rotation.set((Math.random() - 0.5) * 0.5, 0, (Math.random() - 0.5) * 0.5);
       tuft.add(blade);
@@ -428,8 +412,8 @@ export function buildNaturalEnvironment(scene) {
 
     if (g % 2 === 0) {
       const fColor = flowerColors[g % flowerColors.length];
-      const flower = new THREE.Mesh(new THREE.DodecahedronGeometry(0.055, 0), new THREE.MeshBasicMaterial({ color: fColor }));
-      flower.position.set(0.03, 0.24, 0.03);
+      const flower = new THREE.Mesh(new THREE.DodecahedronGeometry(0.09, 0), new THREE.MeshBasicMaterial({ color: fColor }));
+      flower.position.set(0.05, 0.42, 0.05);
       tuft.add(flower);
     }
 
@@ -439,15 +423,15 @@ export function buildNaturalEnvironment(scene) {
 
   scene.add(islandGroup);
 
-  // 5. Lá súng quanh đảo
-  const padGeo = new THREE.CircleGeometry(0.35, 16, 0.2, Math.PI * 1.85);
+  // 4. Lá súng quanh bờ đảo (bán kính 30m - 52m)
+  const padGeo = new THREE.CircleGeometry(1.1, 16, 0.2, Math.PI * 1.85);
   padGeo.rotateX(-Math.PI / 2);
   const padMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.6 });
-  for (let p = 0; p < 14; p++) {
+  for (let p = 0; p < 24; p++) {
     const a = Math.random() * Math.PI * 2;
-    const d = 5.6 + Math.random() * 4.5;
+    const d = 30.0 + Math.random() * 22.0;
     const pad = new THREE.Mesh(padGeo, padMat);
-    pad.position.set(Math.cos(a) * d, 0.015, Math.sin(a) * d);
+    pad.position.set(Math.cos(a) * d, 0.04, Math.sin(a) * d);
     pad.rotation.y = Math.random() * Math.PI * 2;
     scene.add(pad);
   }
@@ -482,9 +466,9 @@ export function updateDayNightCycle(fireflies) {
     : (manualNightOverride === true ? 0.55 : Math.max(0.05, Math.min(0.95, ((hours >= 18 ? timeDecimal - 18 : timeDecimal + 6) / 12))));
 
   const skyAngle = progress * Math.PI;
-  const orbX = -Math.cos(skyAngle) * 38;
-  const orbY = Math.sin(skyAngle) * 24 + 4;
-  const orbZ = -24;
+  const orbX = -Math.cos(skyAngle) * 145;
+  const orbY = Math.sin(skyAngle) * 95 + 16;
+  const orbZ = -95;
 
   if (!isNight) {
     if (containerEl) containerEl.classList.remove('night-mode');
@@ -543,7 +527,7 @@ export function animateEnvironment(time, windStrength) {
     wf.foam.scale.set(pulse, pulse, 1);
 
     wf.mistPuffs.forEach(p => {
-      p.mesh.position.y = p.baseY + Math.sin(time * 2.5 + p.phase) * 0.16;
+      p.mesh.position.y = p.baseY + Math.sin(time * 2.5 + p.phase) * 0.55;
     });
   });
 
