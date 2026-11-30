@@ -3,11 +3,10 @@
 import {
   getActiveTree,
   computeGrowthMetrics,
-  toggleStage,
-  incrementHabitFreq,
-  addStage,
-  addHabit,
-  saveState
+  toggleWorkStage,
+  tickHabitFrequency,
+  addWorkStage,
+  addStageHabit
 } from '../core/state.js';
 import { getLifeGoalText } from '../graphics/tree-builder.js';
 
@@ -169,7 +168,6 @@ export function showNodeInspector(meta, refreshCallback) {
   el.style.display = 'block';
 
   const triggerRefresh = () => {
-    saveState();
     if (typeof onDataMutated === 'function') onDataMutated();
     if (currentMeta) showNodeInspector(currentMeta, onDataMutated);
   };
@@ -182,7 +180,7 @@ export function showNodeInspector(meta, refreshCallback) {
 
   el.querySelectorAll('[data-insp-toggle-stage]').forEach(btn => {
     btn.addEventListener('click', () => {
-      toggleStage(meta.pathId, btn.dataset.inspToggleStage);
+      toggleWorkStage(meta.pathId, btn.dataset.inspToggleStage);
       triggerRefresh();
     });
   });
@@ -190,19 +188,19 @@ export function showNodeInspector(meta, refreshCallback) {
   el.querySelector('#inspAddStageBtn')?.addEventListener('click', () => {
     const inp = el.querySelector('#inspNewStageInput');
     if (inp && inp.value.trim()) {
-      addStage(meta.pathId, inp.value.trim());
+      addWorkStage(meta.pathId, inp.value.trim());
       triggerRefresh();
     }
   });
 
   el.querySelector('#inspToggleCurrentStage')?.addEventListener('click', () => {
-    toggleStage(meta.pathId, meta.stageId);
+    toggleWorkStage(meta.pathId, meta.stageId);
     triggerRefresh();
   });
 
   el.querySelectorAll('[data-insp-inc-habit]').forEach(btn => {
     btn.addEventListener('click', () => {
-      incrementHabitFreq(meta.pathId, meta.stageId, btn.dataset.inspIncHabit);
+      tickHabitFrequency(meta.pathId, meta.stageId, btn.dataset.inspIncHabit);
       triggerRefresh();
     });
   });
@@ -210,7 +208,7 @@ export function showNodeInspector(meta, refreshCallback) {
   el.querySelector('#inspAddHabitBtn')?.addEventListener('click', () => {
     const inp = el.querySelector('#inspNewHabitInput');
     if (inp && inp.value.trim()) {
-      addHabit(meta.pathId, meta.stageId, inp.value.trim(), 7);
+      addStageHabit(meta.pathId, meta.stageId, inp.value.trim(), 7);
       triggerRefresh();
     }
   });
