@@ -3,7 +3,6 @@
 import { loadState, subscribe, getActiveTree } from './core/state.js';
 import { bindUIEvents, renderUI } from './ui/dom-controller.js';
 import { init3DScene, update3DTree, toggleDayNightPreview } from './graphics/scene-manager.js';
-import { initSoundEngine, playClickSound } from './audio/sound-engine.js';
 import { getLifeGoalText, setLifeGoalText } from './graphics/tree-builder.js?v=7';
 
 let latestState = { trees: [] };
@@ -18,7 +17,6 @@ function render(state, activeTree) {
 function initApp() {
   init3DScene();
   bindUIEvents(() => {
-    playClickSound();
     toggleDayNightPreview();
   });
 
@@ -26,7 +24,6 @@ function initApp() {
   const lifeGoalBtn = document.getElementById('editLifeGoalBtn');
   if (lifeGoalBtn) {
     lifeGoalBtn.addEventListener('click', () => {
-      playClickSound();
       const current = getLifeGoalText();
       const updated = prompt('Nhập Mục tiêu lớn nhất / quan trọng nhất cả cuộc đời của bạn:', current);
       if (updated !== null && updated.trim() !== '') {
@@ -35,8 +32,6 @@ function initApp() {
       }
     });
   }
-
-  document.addEventListener('pointerdown', () => initSoundEngine(), { once: true });
 
   subscribe((state, activeTree) => render(state, activeTree));
   loadState();
