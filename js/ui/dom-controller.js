@@ -116,7 +116,6 @@ export function renderUI(appState, tree) {
 
   document.getElementById('rootDepthLabel').textContent = `🌱 Rễ: ${tree.roots.length} tầng`;
 
-  // Tính điểm tiến độ: Cành lớn (65%) + Nhánh con/Mốc trung gian (15%) + Rễ quá trình (20%)
   const branchScore = tree.branches.length > 0
     ? (tree.branches.filter(b => b.done).length / tree.branches.length) * 65
     : 0;
@@ -169,7 +168,6 @@ export function renderUI(appState, tree) {
     li.style.gap = '6px';
     if (b.done) li.className = 'done';
 
-    // Hàng trên: Cành lớn (Mục tiêu)
     const topRow = document.createElement('div');
     topRow.style.display = 'flex';
     topRow.style.justifyContent = 'space-between';
@@ -186,7 +184,6 @@ export function renderUI(appState, tree) {
     const actions = document.createElement('div');
     actions.className = 'item-actions';
 
-    // Nút thêm nhánh con (mốc thành tựu trung gian)
     const addSubBtn = document.createElement('button');
     addSubBtn.className = 'btn-sm';
     addSubBtn.title = 'Thêm nhánh con / mốc tiến độ nhỏ cho cành này';
@@ -219,7 +216,6 @@ export function renderUI(appState, tree) {
     topRow.append(titleSpan, actions);
     li.appendChild(topRow);
 
-    // Hàng dưới: Danh sách các nhánh con (Milestones) mọc trên cành lớn này
     const milestones = b.milestones || [];
     if (milestones.length > 0) {
       const subWrap = document.createElement('div');
