@@ -1,4 +1,4 @@
-// --- NHÁNH GIAO DIỆN: CẬP NHẬT DOM & LẮNG NGHE SỰ KIỆN ---
+// --- NHÁNH GIAO DIỆN: CẬP NHẬT DOM, CÀNH PHÂN CẤP & LẮNG NGHE SỰ KIỆN ---
 
 import {
   getTodayStr,
@@ -11,7 +11,10 @@ import {
   removeRoot,
   addBranch,
   toggleBranch,
-  removeBranch
+  removeBranch,
+  addMilestone,
+  toggleMilestone,
+  removeMilestone
 } from '../core/state.js';
 import { executeCommand } from '../core/commands.js';
 
@@ -43,7 +46,7 @@ export function bindUIEvents(onToggleDayNight) {
   const handleAddBranch = () => {
     if (!branchInput.value.trim()) return;
     const item = addBranch(branchInput.value);
-    if (item) logCommandMessage(`🌿 Đã vươn thêm nhánh mới: "${item.text}"`);
+    if (item) logCommandMessage(`🌳 Đã vươn thêm cành mục tiêu lớn: "${item.text}"`);
     branchInput.value = '';
   };
   document.querySelector('#branchInput + button')?.addEventListener('click', handleAddBranch);
@@ -113,12 +116,23 @@ export function renderUI(appState, tree) {
 
   document.getElementById('rootDepthLabel').textContent = `🌱 Rễ: ${tree.roots.length} tầng`;
 
+  // Tính điểm tiến độ: Cành lớn (65%) + Nhánh con/Mốc trung gian (15%) + Rễ quá trình (20%)
   const branchScore = tree.branches.length > 0
-    ? (tree.branches.filter(b => b.done).length / tree.branches.length) * 80
+    ? (tree.branches.filter(b => b.done).length / tree.branches.length) * 65
     : 0;
+
+  let allMilestones = 0;
+  let doneMilestones = 0;
+  tree.branches.forEach(b => {
+    const ms = b.milestones || [];
+    allMilestones += ms.length;
+    doneMilestones += ms.filter(m => m.done).length;
+  });
+  const milestoneScore = allMilestones > 0 ? (doneMilestones / allMilestones) * 15 : (branchScore > 0 ? 15 : 0);
   const rootScore = Math.min(20, tree.roots.length * 2);
+
   const totalPercent = Math.round(
-    tree.branches.length === 0 ? Math.min(100, tree.roots.length * 10) : branchScore + rootScore
+    tree.branches.length === 0 ? Math.min(100, tree.roots.length * 10) : branchScore + milestoneScore + rootScore
   );
 
   document.getElementById('progressText').textContent = `${totalPercent}%`;
@@ -144,28 +158,56 @@ export function renderUI(appState, tree) {
   });
 
   const doneCount = tree.branches.filter(b => b.done).length;
-  document.getElementById('branchCountBadge').textContent = `${doneCount}/${tree.branches.length}`;
+  document.getElementById('branchCountBadge').textContent = `${doneCount}/${tree.branches.length} cành`;
   const branchList = document.getElementById('branchList');
   branchList.innerHTML = '';
+
   tree.branches.forEach((b, index) => {
     const li = document.createElement('li');
+    li.style.flexDirection = 'column';
+    li.style.alignItems = 'stretch';
+    li.style.gap = '6px';
     if (b.done) li.className = 'done';
+
+    // Hàng trên: Cành lớn (Mục tiêu)
+    const topRow = document.createElement('div');
+    topRow.style.display = 'flex';
+    topRow.style.justifyContent = 'space-between';
+    topRow.style.alignItems = 'center';
+    topRow.style.gap = '6px';
 
     const titleSpan = document.createElement('span');
     titleSpan.className = 'title';
     titleSpan.style.cursor = 'pointer';
+    titleSpan.style.fontWeight = '600';
     titleSpan.textContent = `${index + 1}. ${b.text}`;
     titleSpan.onclick = () => toggleBranch(b.id);
 
     const actions = document.createElement('div');
     actions.className = 'item-actions';
 
+    // Nút thêm nhánh con (mốc thành tựu trung gian)
+    const addSubBtn = document.createElement('button');
+    addSubBtn.className = 'btn-sm';
+    addSubBtn.title = 'Thêm nhánh con / mốc tiến độ nhỏ cho cành này';
+    addSubBtn.style.background = 'rgba(16, 185, 129, 0.2)';
+    addSubBtn.style.color = '#6ee7b7';
+    addSubBtn.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+    addSubBtn.textContent = '+ Mốc';
+    addSubBtn.onclick = () => {
+      const mText = prompt(`Thêm nhánh con (thành tựu nhỏ) cho cành "${b.text}":`);
+      if (mText && mText.trim()) {
+        const res = addMilestone(b.id, mText);
+        if (res) logCommandMessage(`🌱 Đã đâm chồi nhánh con "${res.milestone.text}" trên cành "${b.text}"!`);
+      }
+    };
+
     const toggleBtn = document.createElement('button');
     toggleBtn.className = `btn-sm ${b.done ? '' : 'primary'}`;
     toggleBtn.textContent = b.done ? 'Hoàn tác' : 'Xong';
     toggleBtn.onclick = () => {
       const updated = toggleBranch(b.id);
-      if (updated?.done) logCommandMessage(`🪻 Tuyệt vời! Nhánh "${updated.text}" đã nở hoa!`);
+      if (updated?.done) logCommandMessage(`🪻 Tuyệt vời! Cành "${updated.text}" đã nở hoa!`);
     };
 
     const delBtn = document.createElement('button');
@@ -173,8 +215,53 @@ export function renderUI(appState, tree) {
     delBtn.textContent = '×';
     delBtn.onclick = () => removeBranch(b.id);
 
-    actions.append(toggleBtn, delBtn);
-    li.append(titleSpan, actions);
+    actions.append(addSubBtn, toggleBtn, delBtn);
+    topRow.append(titleSpan, actions);
+    li.appendChild(topRow);
+
+    // Hàng dưới: Danh sách các nhánh con (Milestones) mọc trên cành lớn này
+    const milestones = b.milestones || [];
+    if (milestones.length > 0) {
+      const subWrap = document.createElement('div');
+      subWrap.style.paddingLeft = '12px';
+      subWrap.style.borderLeft = '2px solid rgba(192, 132, 252, 0.35)';
+      subWrap.style.display = 'flex';
+      subWrap.style.flexDirection = 'column';
+      subWrap.style.gap = '4px';
+
+      milestones.forEach(m => {
+        const mRow = document.createElement('div');
+        mRow.style.display = 'flex';
+        mRow.style.justifyContent = 'space-between';
+        mRow.style.alignItems = 'center';
+        mRow.style.fontSize = '0.78rem';
+        mRow.style.color = m.done ? '#a7f3d0' : '#cbd5e1';
+
+        const mLabel = document.createElement('span');
+        mLabel.style.cursor = 'pointer';
+        mLabel.style.textDecoration = m.done ? 'line-through' : 'none';
+        mLabel.textContent = `${m.done ? '🌸' : '🌿'} ${m.text}`;
+        mLabel.onclick = () => {
+          const res = toggleMilestone(b.id, m.id);
+          if (res?.milestone.done) logCommandMessage(`🌸 Chồi non "${res.milestone.text}" đã đơm nụ hoa!`);
+        };
+
+        const mDel = document.createElement('button');
+        mDel.style.background = 'transparent';
+        mDel.style.border = 'none';
+        mDel.style.color = '#94a3b8';
+        mDel.style.padding = '0 4px';
+        mDel.style.fontSize = '0.85rem';
+        mDel.textContent = '×';
+        mDel.onclick = () => removeMilestone(b.id, m.id);
+
+        mRow.append(mLabel, mDel);
+        subWrap.appendChild(mRow);
+      });
+
+      li.appendChild(subWrap);
+    }
+
     branchList.appendChild(li);
   });
 }
