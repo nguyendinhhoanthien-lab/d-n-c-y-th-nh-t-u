@@ -1,4 +1,4 @@
-// --- NHÁNH ĐỒ HỌA 2: BẦU TRỜI, MẶT TRỜI/TRĂNG, HỒ NƯỚC, NÚI LIỀN ĐÁY & THÁC TỪ HỒ TRÊN NÚI ---
+// --- NHÁNH ĐỒ HỌA 2: BẦU TRỜI, MẶT TRỜI/TRĂNG, NÚI KHOÉT HẺM & 2 THÁC TỪ HỒ TRÊN NÚI ---
 
 import { fbmNoise, createWaterNormalTexture } from './noise.js';
 
@@ -8,6 +8,19 @@ let sunMesh, moonMesh, sunLight, moonLight, hemiLight;
 let manualNightOverride = null;
 const reedClusters = [];
 const waterfalls = [];
+
+// 2 góc tọa độ cố định của 2 ngọn thác để đồng bộ giữa lưới địa hình núi & dòng nước
+const WATERFALL_SPECS = [
+  { angle: -Math.PI * 0.68, lakeR: 46, lakeY: 11.2, width: 3.4 },
+  { angle: -Math.PI * 0.32, lakeR: 46, lakeY: 10.4, width: 3.0 }
+];
+
+function angularDiff(a, b) {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
 
 export function buildSkyDome(scene) {
   sceneRef = scene;
@@ -65,7 +78,6 @@ export function setupCelestialBodies(scene) {
   hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e3a8a, 0.75);
   scene.add(hemiLight);
 
-  // Camera đổ bóng bao phủ rộng toàn bộ vùng mây -> cây -> hồ -> núi
   sunLight = new THREE.DirectionalLight(0xfffbeb, 1.45);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.width = 2048;
@@ -92,88 +104,161 @@ export function setupCelestialBodies(scene) {
   scene.add(moonMesh);
 }
 
-// Dựng Hồ nước trên núi cao + Dòng thác tràn qua ghềnh đá đổ xuống hồ lớn
-function createMountainLakeAndWaterfall(scene, angleRad, lakeElevation = 9.5, width = 3.2) {
-  const wfGroup = new THREE.Group();
-  const coastDist = 29.5;
-  wfGroup.position.set(Math.cos(angleRad) * coastDist, 0, Math.sin(angleRad) * coastDist);
-  wfGroup.rotation.y = -angleRad + Math.PI / 2;
+// Tạo vân bọt nước thác chảy tự nhiên (không bị kẻ sọc dọc)
+function createWaterfallFoamTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
 
-  const wfTex = createWaterNormalTexture();
-  wfTex.repeat.set(2, 6);
+  const grad = ctx.createLinearGradient(0, 0, 256, 0);
+  grad.addColorStop(0, 'rgba(186, 230, 253, 0.45)');
+  grad.addColorStop(0.25, 'rgba(240, 249, 255, 0.88)');
+  grad.addColorStop(0.5, 'rgba(255, 255, 255, 0.95)');
+  grad.addColorStop(0.75, 'rgba(240, 249, 255, 0.88)');
+  grad.addColorStop(1, 'rgba(186, 230, 253, 0.45)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
 
-  const waterMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    emissive: 0x0284c7,
-    emissiveIntensity: 0.35,
+  // Vẽ các dải bọt trắng & tia nước đan xen ngẫu nhiên
+  for (let i = 0; i < 420; i++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    const w = 2 + Math.random() * 6;
+    const h = 8 + Math.random() * 26;
+    ctx.fillStyle = Math.random() > 0.35 ? 'rgba(255, 255, 255, 0.55)' : 'rgba(56, 189, 248, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, w, h, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+// Dựng Hồ trên đỉnh núi + Dải thác chảy bám sát sườn hẻm núi + Sương mù chân thác
+function buildCarvedWaterfall(scene, spec) {
+  const { angle, lakeR, lakeY, width } = spec;
+  const dirX = Math.cos(angle);
+  const dirZ = Math.sin(angle);
+  const perpX = -dirZ;
+  const perpZ = dirX;
+
+  const wfTex = createWaterfallFoamTexture();
+  const streamMat = new THREE.MeshStandardMaterial({
     map: wfTex,
-    roughness: 0.15,
+    color: 0xf0f9ff,
+    emissive: 0x7dd3fc,
+    emissiveIntensity: 0.28,
+    roughness: 0.25,
     transparent: true,
-    opacity: 0.88
-  });
-
-  // 1. Hồ chứa nước nằm trên khe núi cao (Upper Mountain Lake)
-  const upperLakeGeo = new THREE.CircleGeometry(4.2, 28);
-  upperLakeGeo.rotateX(-Math.PI / 2);
-  const upperLake = new THREE.Mesh(upperLakeGeo, waterMat);
-  upperLake.position.set(0, lakeElevation, -4.8);
-  upperLake.scale.set(1.3, 1, 0.85);
-  wfGroup.add(upperLake);
-
-  // Bờ đá bao quanh hồ trên núi (mở khe tràn phía trước)
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9 });
-  for (let b = 0; b < 7; b++) {
-    const a = (b / 6) * Math.PI + Math.PI; // Nửa vòng phía sau hồ
-    const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3 + (b % 2) * 0.4, 1), rimMat);
-    boulder.position.set(Math.cos(a) * 4.8, lakeElevation + 0.3, -4.8 + Math.sin(a) * 3.4);
-    boulder.scale.set(1.2, 0.65, 1.0);
-    wfGroup.add(boulder);
-  }
-
-  // 2. Dải thác nước tràn từ miệng hồ trên núi, chảy là là theo triền dốc xuống hồ lớn
-  const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, lakeElevation, -2.2),       // Miệng tràn của hồ trên núi
-    new THREE.Vector3(0, lakeElevation * 0.72, -0.3), // Tầng ghềnh trên
-    new THREE.Vector3(0, lakeElevation * 0.35, 1.6),  // Tầng ghềnh giữa
-    new THREE.Vector3(0, -0.25, 3.6)                  // Cắm sâu xuống mặt hồ lớn
-  ]);
-
-  const tubeGeo = new THREE.TubeGeometry(curve, 28, width * 0.52, 12, false);
-  tubeGeo.scale(1.0, 1.0, 0.22); // Dẹt như dải lụa nước bám sườn núi
-  const streamMesh = new THREE.Mesh(tubeGeo, waterMat);
-  wfGroup.add(streamMesh);
-
-  // Các mỏm đá ghềnh nhấp nhô hai bên dòng thác
-  for (let r = 0; r < 6; r++) {
-    const t = r / 5;
-    const pt = curve.getPointAt(t);
-    [-1, 1].forEach(side => {
-      const cliffRock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 1), rimMat);
-      cliffRock.position.set(side * (width * 0.58), pt.y - 0.1, pt.z - 0.2);
-      cliffRock.scale.set(1.1, 0.8, 1.2);
-      wfGroup.add(cliffRock);
-    });
-  }
-
-  // 3. Bọt trắng xóa tung lên tại chân thác tiếp xúc với mặt hồ
-  const foamGeo = new THREE.RingGeometry(0.5, 2.8, 28);
-  foamGeo.rotateX(-Math.PI / 2);
-  const foamMat = new THREE.MeshBasicMaterial({
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.7,
+    opacity: 0.92,
     side: THREE.DoubleSide
   });
-  const foamMesh = new THREE.Mesh(foamGeo, foamMat);
-  foamMesh.position.set(0, 0.04, 3.6);
-  wfGroup.add(foamMesh);
 
-  scene.add(wfGroup);
-  waterfalls.push({ tex: wfTex, foam: foamMesh, phase: Math.random() * 6 });
+  // 1. Mặt hồ nước nằm gọn trong lòng chảo trên núi cao (tại r = lakeR)
+  const lakeGeo = new THREE.CircleGeometry(5.6, 32);
+  lakeGeo.rotateX(-Math.PI / 2);
+  const upperLake = new THREE.Mesh(lakeGeo, new THREE.MeshStandardMaterial({
+    color: 0x0284c7,
+    emissive: 0x0369a1,
+    emissiveIntensity: 0.3,
+    roughness: 0.15,
+    metalness: 0.5,
+    transparent: true,
+    opacity: 0.9
+  }));
+  upperLake.position.set(dirX * lakeR, lakeY, dirZ * lakeR);
+  scene.add(upperLake);
+
+  // 2. Dải thác dạng lụa trải bám sát mặt dốc khe núi từ r = 42 (miệng hồ) xuống r = 27.5 (chân núi)
+  const steps = 28;
+  const startR = lakeR - 3.6; // Miệng tràn của hồ trên núi (r ~ 42.4)
+  const endR = 27.5;          // Chân núi dưới mặt hồ lớn
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const r = startR + (endR - startR) * t;
+
+    // Độ cao dốc bậc thang tự nhiên khớp với khe núi đã khoét
+    const baseSlope = lakeY * Math.pow(1 - t, 1.32) - 0.15 * t;
+    const cascadeStep = Math.sin(t * Math.PI * 4) * 0.28 * (1 - t);
+    const y = baseSlope + cascadeStep;
+
+    // Dòng thác mở rộng tự nhiên từ trên xuống dưới (như dải lụa xòe)
+    const halfW = width * (0.45 + t * 0.55) * 0.5;
+
+    const cx = dirX * r;
+    const cz = dirZ * r;
+
+    // Mép trái & mép phải của dải nước (hơi võng ở giữa)
+    positions.push(cx - perpX * halfW, y + 0.18, cz - perpZ * halfW);
+    positions.push(cx + perpX * halfW, y + 0.18, cz + perpZ * halfW);
+
+    uvs.push(0, t * 3.5);
+    uvs.push(1, t * 3.5);
+
+    if (i < steps) {
+      const row1 = i * 2;
+      const row2 = (i + 1) * 2;
+      indices.push(row1, row2, row1 + 1);
+      indices.push(row1 + 1, row2, row2 + 1);
+    }
+  }
+
+  const ribbonGeo = new THREE.BufferGeometry();
+  ribbonGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  ribbonGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  ribbonGeo.setIndex(indices);
+  ribbonGeo.computeVertexNormals();
+
+  const streamMesh = new THREE.Mesh(ribbonGeo, streamMat);
+  scene.add(streamMesh);
+
+  // 3. Đám mây sương bọt nước trắng xóa bốc lên ở chân thác (tại r ~ 28.2)
+  const mistGroup = new THREE.Group();
+  const mistMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.42
+  });
+  const mistPuffs = [];
+  for (let m = 0; m < 7; m++) {
+    const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(0.9 + (m % 3) * 0.35, 1), mistMat);
+    const offsetSide = (m - 3) * 0.75;
+    puff.position.set(
+      dirX * 28.2 + perpX * offsetSide,
+      0.35 + (m % 2) * 0.3,
+      dirZ * 28.2 + perpZ * offsetSide
+    );
+    puff.scale.set(1.4, 0.65, 1.2);
+    mistGroup.add(puff);
+    mistPuffs.push({ mesh: puff, baseY: puff.position.y, phase: m * 1.1 });
+  }
+  scene.add(mistGroup);
+
+  // Vòng sóng bọt lan tỏa trên mặt hồ lớn
+  const foamGeo = new THREE.RingGeometry(0.8, 3.4, 28);
+  foamGeo.rotateX(-Math.PI / 2);
+  const foamMesh = new THREE.Mesh(foamGeo, new THREE.MeshBasicMaterial({
+    color: 0xf0f9ff,
+    transparent: true,
+    opacity: 0.65,
+    side: THREE.DoubleSide
+  }));
+  foamMesh.position.set(dirX * 28.0, 0.04, dirZ * 28.0);
+  scene.add(foamMesh);
+
+  waterfalls.push({ tex: wfTex, foam: foamMesh, mistPuffs, phase: Math.random() * 6 });
 }
 
 export function buildNaturalEnvironment(scene) {
-  // 1. Mặt hồ nước trong xanh phản chiếu & nhận bóng đổ
+  // 1. Mặt hồ nước lớn
   waterNormalMap = createWaterNormalTexture();
   const waterGeo = new THREE.CircleGeometry(72, 96);
   waterGeo.rotateX(-Math.PI / 2);
@@ -191,9 +276,9 @@ export function buildNaturalEnvironment(scene) {
   waterMesh.receiveShadow = true;
   scene.add(waterMesh);
 
-  // 2. Dãy núi tự nhiên với CHÂN NÚI CẮM SÂU DƯỚI ĐÁY HỒ (y = -1.6) để không bao giờ bị hở mép!
+  // 2. Dãy núi tự nhiên với CHÂN NÚI CẮM ĐÁY HỒ + KHOÉT HẺM NÚI & LÒNG CHẢO CHO 2 THÁC
   const innerR = 27.5, outerR = 76;
-  const mountainGeo = new THREE.RingGeometry(innerR, outerR, 180, 28);
+  const mountainGeo = new THREE.RingGeometry(innerR, outerR, 220, 34);
   mountainGeo.rotateX(-Math.PI / 2);
 
   const posAttr = mountainGeo.attributes.position;
@@ -211,19 +296,57 @@ export function buildNaturalEnvironment(scene) {
     const angle = Math.atan2(v.z, v.x);
     const dist = Math.sqrt(v.x * v.x + v.z * v.z);
 
-    // Uốn lượn bờ hồ hữu cơ
-    const organicCoastShift =
-      Math.sin(angle * 3.0 + 0.5) * 3.0 +
-      Math.cos(angle * 5.0 - 1.1) * 2.0 +
-      (fbmNoise(Math.cos(angle) * 2.2, Math.sin(angle) * 2.2, 3) - 0.5) * 4.8;
+    // Uốn lượn bờ hồ tự nhiên (giảm biên độ uốn tại cửa thác để thác bám sát chân núi)
+    let coastDamping = 1.0;
+    WATERFALL_SPECS.forEach(wf => {
+      const dAng = Math.abs(angularDiff(angle, wf.angle));
+      if (dAng < 0.25) coastDamping = Math.min(coastDamping, dAng / 0.25);
+    });
+
+    const organicCoastShift = coastDamping * (
+      Math.sin(angle * 3.0 + 0.5) * 2.8 +
+      Math.cos(angle * 5.0 - 1.1) * 1.9 +
+      (fbmNoise(Math.cos(angle) * 2.2, Math.sin(angle) * 2.2, 3) - 0.5) * 4.2
+    );
 
     const radialRatio = Math.max(0, Math.min(1, (dist - innerR) / (outerR - innerR)));
-
-    // Đường cong độ cao: Bắt đầu từ -1.6m dưới đáy hồ -> dâng lên thành núi -> hạ xuống -1.6m ở mép ngoài
     const n1 = fbmNoise(v.x * 0.065 + 4.2, v.z * 0.065 + 1.7, 5);
     const n2 = fbmNoise(v.x * 0.18, v.z * 0.18, 3) * 0.25;
     const ridge = Math.pow(Math.sin(radialRatio * Math.PI), 1.15);
-    const elevation = -1.6 + ridge * (6.0 + Math.pow(n1 + n2, 1.45) * 22.0);
+
+    let elevation = -1.6 + ridge * (6.2 + Math.pow(n1 + n2, 1.45) * 21.5);
+
+    // ĐẮP ĐỈNH NÚI & KHOÉT LÒNG CHẢO + KHE SUỐI TẠI 2 VỊ TRÍ THÁC NƯỚC
+    WATERFALL_SPECS.forEach(wf => {
+      const dAng = Math.abs(angularDiff(angle, wf.angle));
+      if (dAng < 0.26) {
+        const angFactor = Math.cos((dAng / 0.26) * (Math.PI / 2)); // 1 ở tâm thác -> 0 ở rìa núi
+
+        // Đắp khối núi bao quanh hồ trên cao (tại r = 34..62)
+        const peakEnv = Math.exp(-Math.pow((dist - 47) / 14, 2));
+        const targetPeak = (wf.lakeY + 5.2) * peakEnv;
+        elevation = Math.max(elevation, elevation * (1 - angFactor) + targetPeak * angFactor);
+
+        // Khoét lòng chảo tròn chứa hồ trên núi (tâm tại r = wf.lakeR, bán kính 6.2m)
+        const distToLakeCenter = Math.sqrt(
+          Math.pow(v.x - Math.cos(wf.angle) * wf.lakeR, 2) +
+          Math.pow(v.z - Math.sin(wf.angle) * wf.lakeR, 2)
+        );
+        if (distToLakeCenter < 6.5) {
+          const basinT = 1 - distToLakeCenter / 6.5;
+          const basinFloor = wf.lakeY - 0.85;
+          elevation = elevation * (1 - basinT) + basinFloor * basinT;
+        }
+
+        // Xẻ khe hẻm núi hình chữ V dọc từ hồ trên cao (r = 43) xuống chân núi (r = 27.5)
+        if (dist >= 27.5 && dist <= 43.5 && dAng < 0.11) {
+          const gorgeT = 1 - dAng / 0.11;
+          const slopeT = Math.max(0, Math.min(1, (dist - 27.5) / (42.4 - 27.5)));
+          const gorgeBed = wf.lakeY * Math.pow(slopeT, 1.32) - 0.55;
+          elevation = elevation * (1 - gorgeT * 0.92) + gorgeBed * (gorgeT * 0.92);
+        }
+      }
+    });
 
     const scaleRadius = (dist + organicCoastShift * (1 - radialRatio * 0.7)) / dist;
     posAttr.setXYZ(i, v.x * scaleRadius, elevation, v.z * scaleRadius);
@@ -245,10 +368,9 @@ export function buildNaturalEnvironment(scene) {
   mountainRange.receiveShadow = true;
   scene.add(mountainRange);
 
-  // 3. Dựng 2 Hồ trên núi cao & Dòng thác lớn chảy từ hồ núi xuống hồ chính
+  // 3. Dựng dòng nước & hồ trên núi khớp khít 100% vào 2 hẻm núi vừa khoét
   waterfalls.length = 0;
-  createMountainLakeAndWaterfall(scene, -Math.PI * 0.68, 9.8, 3.2);
-  createMountainLakeAndWaterfall(scene, -Math.PI * 0.32, 8.8, 2.8);
+  WATERFALL_SPECS.forEach(spec => buildCarvedWaterfall(scene, spec));
 
   // 4. Hòn đảo thảo nguyên xanh mướt dưới gốc cây Tử Đằng
   const islandGroup = new THREE.Group();
@@ -276,7 +398,6 @@ export function buildNaturalEnvironment(scene) {
   meadowMesh.receiveShadow = true;
   islandGroup.add(meadowMesh);
 
-  // Đá rêu gọn quanh gốc cây (bán kính <= 1.25m, nằm gọn trong vùng né của bò/cừu)
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.9 });
   for (let r = 0; r < 5; r++) {
     const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42 + (r % 2) * 0.18, 1), stoneMat);
@@ -288,7 +409,6 @@ export function buildNaturalEnvironment(scene) {
     islandGroup.add(rock);
   }
 
-  // Thảm cỏ non & hoa dại nhiều màu
   const grassMat = new THREE.MeshStandardMaterial({ color: 0x65a30d, roughness: 0.75, side: THREE.DoubleSide });
   const flowerColors = [0xfef08a, 0xfda4af, 0xffffff, 0x93c5fd, 0xfdba74];
 
@@ -418,9 +538,13 @@ export function animateEnvironment(time, windStrength) {
   }
 
   waterfalls.forEach(wf => {
-    wf.tex.offset.y = -time * 0.85;
+    wf.tex.offset.y = -time * 1.1;
     const pulse = 1 + Math.sin(time * 5 + wf.phase) * 0.14;
     wf.foam.scale.set(pulse, pulse, 1);
+
+    wf.mistPuffs.forEach(p => {
+      p.mesh.position.y = p.baseY + Math.sin(time * 2.5 + p.phase) * 0.16;
+    });
   });
 
   reedClusters.forEach(item => {
