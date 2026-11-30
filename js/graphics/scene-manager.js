@@ -142,7 +142,7 @@ function animate3D() {
   // Đồng bộ nhịp động của toàn bộ các nhánh
   animateEnvironment(time * (1 + gustFactor * 0.45), windStrength);
   animateClouds(dt, time, windStrength);
-  animateMeadowLife(scene, dt, time);
+  animateMeadowLife(scene, dt, time, isNight);
   animateKoiSchool(scene, dt, time);
 
   flowerClusters.forEach(item => {
