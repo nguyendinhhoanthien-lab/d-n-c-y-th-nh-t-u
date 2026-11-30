@@ -7,15 +7,15 @@ import {
   updateDayNightCycle,
   toggleDayNightPreview as toggleEnvCycle,
   animateEnvironment
-} from './environment.js?v=6';
+} from './environment.js';
 import {
   buildWisteriaTree,
   flowerClusters,
   leafClusters
-} from './tree-builder.js?v=6';
-import { initKoiSchool, animateKoiSchool } from './koi-fish.js?v=6';
-import { initLayeredClouds, animateClouds } from './weather-clouds.js?v=6';
-import { initMeadowLife, animateMeadowLife } from './meadow-life.js?v=6';
+} from './tree-builder.js';
+import { initKoiSchool, animateKoiSchool } from './koi-fish.js';
+import { initLayeredClouds, animateClouds } from './weather-clouds.js';
+import { initMeadowLife, animateMeadowLife } from './meadow-life.js';
 import { playWaterSplash, updateWindAudio } from '../audio/sound-engine.js';
 
 let scene, camera, renderer, controls, treeGroup;
@@ -23,12 +23,11 @@ let fireflies, fallingPetals;
 let is3DInitialized = false;
 let lastFrameTime = performance.now();
 
-// Tạo làn gió tự nhiên hữu cơ (kết hợp nhiều tần số vô tỷ để không bao giờ lặp lại y hệt)
 function sampleOrganicBreeze(t) {
   const wave1 = Math.sin(t * 0.23);
   const wave2 = Math.sin(t * 0.57 + 1.3);
   const wave3 = Math.sin(t * 1.13 + 2.7);
-  const gustEnvelope = Math.max(0, Math.sin(t * 0.11 + 0.5)); // Khoảng lặng êm ả xen kẽ đợt gió nhẹ
+  const gustEnvelope = Math.max(0, Math.sin(t * 0.11 + 0.5));
   const raw = (wave1 * 0.45 + wave2 * 0.35 + wave3 * 0.2 + 1) * 0.5;
   return Math.min(1, Math.max(0, raw * (0.35 + gustEnvelope * 0.65)));
 }
@@ -142,7 +141,6 @@ function animate3D() {
 
   const isNight = fireflies ? fireflies.visible : false;
 
-  // Gió dịu dàng lúc mạnh lúc yếu tự nhiên (biên độ nhẹ nhàng 0.015 -> 0.065)
   const breezeFactor = sampleOrganicBreeze(time);
   const baseWind = isNight ? 0.012 : 0.022;
   const windStrength = baseWind + breezeFactor * (isNight ? 0.02 : 0.045);
@@ -154,7 +152,6 @@ function animate3D() {
   animateMeadowLife(scene, dt, time, isNight);
   animateKoiSchool(scene, dt, time);
 
-  // Rèm hoa tử đằng đung đưa mềm mại, lệch nhịp tự nhiên theo từng dải hoa
   flowerClusters.forEach(item => {
     const w = (item.swayWeight || 1.0) * windStrength;
     item.mesh.rotation.z = Math.sin(time * 1.15 + item.phase) * w;
