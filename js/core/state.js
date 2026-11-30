@@ -1,4 +1,4 @@
-// --- NHÁNH LÕI 1: QUẢN LÝ TRẠNG THÁI, BỘ NHỚ & CHUỖI STREAK ---
+// --- NHÁNH LÕI 1: QUẢN LÝ TRẠNG THÁI, BỘ NHỚ, CHUỖI STREAK & MỐC NHÁNH CON ---
 
 const STORAGE_KEY = 'achievement_tree_data_v1';
 
@@ -31,11 +31,21 @@ export function addDaysStr(dateStr, days) {
   return d.toISOString().split('T')[0];
 }
 
+function normalizeTreeData(tree) {
+  if (!tree) return;
+  if (!Array.isArray(tree.roots)) tree.roots = [];
+  if (!Array.isArray(tree.branches)) tree.branches = [];
+  tree.branches.forEach(b => {
+    if (!Array.isArray(b.milestones)) b.milestones = [];
+  });
+}
+
 export function loadState() {
   const raw = localStorage.getItem(STORAGE_KEY);
   if (raw) {
     const parsed = JSON.parse(raw);
     Object.assign(appState, parsed);
+    appState.trees.forEach(normalizeTreeData);
     validateStreak();
   } else {
     const today = getTodayStr();
@@ -50,10 +60,37 @@ export function loadState() {
         { id: 'r3', text: 'Nâng cấp cảnh quan hồ & núi 3D', date: today }
       ],
       branches: [
-        { id: 'b1', text: 'Xây dựng khung HTML/CSS', done: true },
-        { id: 'b2', text: 'Dựng mô hình Cây Tử Đằng 3D', done: true },
-        { id: 'b3', text: 'Tích hợp hệ thống nhận lệnh', done: false },
-        { id: 'b4', text: 'Đẩy code lên GitHub Pages', done: false }
+        {
+          id: 'b1',
+          text: 'Xây dựng khung HTML/CSS',
+          done: true,
+          milestones: [
+            { id: 'm1', text: 'Thiết kế giao diện tối & HUD 3D', done: true },
+            { id: 'm2', text: 'Tối ưu bảng điều khiển & Terminal', done: true }
+          ]
+        },
+        {
+          id: 'b2',
+          text: 'Dựng mô hình Cây Tử Đằng 3D',
+          done: false,
+          milestones: [
+            { id: 'm3', text: 'Rễ Cọc cả đời & Hệ rễ thuôn nhọn', done: true },
+            { id: 'm4', text: 'Thân cổ thụ xoắn bện & Vỏ gỗ', done: true },
+            { id: 'm5', text: 'Hệ cành phân cấp & Nhánh con lộc non', done: false }
+          ]
+        },
+        {
+          id: 'b3',
+          text: 'Tích hợp hệ thống nhận lệnh',
+          done: false,
+          milestones: []
+        },
+        {
+          id: 'b4',
+          text: 'Đẩy code lên GitHub Pages',
+          done: false,
+          milestones: []
+        }
       ]
     };
     appState.trees = [sampleTree];
@@ -155,7 +192,7 @@ export function removeRoot(id) {
 export function addBranch(text) {
   if (!text || !text.trim()) return null;
   const tree = getActiveTree();
-  const item = { id: 'b_' + Date.now(), text: text.trim(), done: false };
+  const item = { id: 'b_' + Date.now(), text: text.trim(), done: false, milestones: [] };
   tree.branches.push(item);
   notifyChange();
   return item;
@@ -176,5 +213,43 @@ export function toggleBranch(id) {
 export function removeBranch(id) {
   const tree = getActiveTree();
   tree.branches = tree.branches.filter(b => b.id !== id);
+  notifyChange();
+}
+
+// --- NHÁNH CON (MILESTONES / THÀNH TỰU TRUNG GIAN TRÊN TỪNG CÀNH LỚN) ---
+export function addMilestone(branchId, text) {
+  if (!text || !text.trim()) return null;
+  const tree = getActiveTree();
+  const branch = tree.branches.find(b => b.id === branchId);
+  if (!branch) return null;
+  if (!Array.isArray(branch.milestones)) branch.milestones = [];
+
+  const milestone = { id: 'm_' + Date.now(), text: text.trim(), done: false };
+  branch.milestones.push(milestone);
+  recordActivity();
+  notifyChange();
+  return { branch, milestone };
+}
+
+export function toggleMilestone(branchId, milestoneId) {
+  const tree = getActiveTree();
+  const branch = tree.branches.find(b => b.id === branchId);
+  if (!branch || !Array.isArray(branch.milestones)) return null;
+
+  const milestone = branch.milestones.find(m => m.id === milestoneId);
+  if (milestone) {
+    milestone.done = !milestone.done;
+    if (milestone.done) recordActivity();
+    notifyChange();
+    return { branch, milestone };
+  }
+  return null;
+}
+
+export function removeMilestone(branchId, milestoneId) {
+  const tree = getActiveTree();
+  const branch = tree.branches.find(b => b.id === branchId);
+  if (!branch || !Array.isArray(branch.milestones)) return;
+  branch.milestones = branch.milestones.filter(m => m.id !== milestoneId);
   notifyChange();
 }
