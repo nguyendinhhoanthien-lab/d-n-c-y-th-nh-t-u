@@ -18,7 +18,6 @@ export function setLifeGoalText(newText) {
   return getLifeGoalText();
 }
 
-// Giải phóng triệt để RAM/VRAM của mô hình cũ trước khi cập nhật cây
 function disposeObject3D(root) {
   root.traverse(obj => {
     if (obj.geometry) obj.geometry.dispose();
@@ -102,7 +101,7 @@ function createLifeGoalPlaque(text) {
 }
 
 // =========================================================================
-// 1. HỆ RỄ THÀNH TỰU 3 CẤP SÂU 45M DƯỚI ĐÁY HỒ (CÀNG RỘNG & CHI CHÍT CÀNG NHANH LÊN TẦNG)
+// 1. HỆ RỄ THÀNH TỰU 3 CẤP SÂU 46M DƯỚI ĐÁY HỒ
 // =========================================================================
 function buildAchievementRootSystem(treeGroup, roots) {
   const rootGroup = new THREE.Group();
@@ -127,8 +126,7 @@ function buildAchievementRootSystem(treeGroup, roots) {
     opacity: 0.55
   });
 
-  // Rễ Cọc trung tâm cắm sâu từ 22m đến tối đa 46m dưới lòng hồ
-  const tapDepth = Math.min(46.0, 22.0 + rootCount * 1.4);
+  const tapDepth = Math.min(46.0, 22.0 + Math.min(20, rootCount) * 1.2);
   const tapCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 0.2, 0),
     new THREE.Vector3(-0.7, -tapDepth * 0.28, 0.5),
@@ -138,7 +136,6 @@ function buildAchievementRootSystem(treeGroup, roots) {
 
   rootGroup.add(createTaperedTubeMesh(tapCurve, 2.35, 0.12, 32, 14, taprootMat, 0.72));
 
-  // Lõi năng lượng vàng dọc theo Rễ Cọc
   const coreGlow = new THREE.Mesh(
     new THREE.CylinderGeometry(0.24, 0.03, tapDepth * 0.88, 10),
     new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.28 })
@@ -146,21 +143,19 @@ function buildAchievementRootSystem(treeGroup, roots) {
   coreGlow.position.set(0, -tapDepth * 0.45, 0);
   rootGroup.add(coreGlow);
 
-  // Biển khắc Mục tiêu lớn nhất cuộc đời treo cạnh Rễ Cọc
   const lifePlaque = createLifeGoalPlaque(getLifeGoalText());
   lifePlaque.position.set(0, -tapDepth * 0.42, 4.8);
   rootGroup.add(lifePlaque);
 
-  // Mỗi Thành Tựu (root) tạo ra 1 nhánh Rễ Cái vươn rộng + hệ Rễ Nhánh & Rễ Tơ chi chít
-  const lateralCount = Math.min(22, Math.max(6, 5 + rootCount * 2));
+  const lateralCount = Math.min(24, Math.max(6, 5 + Math.floor(Math.sqrt(rootCount) * 2)));
 
   for (let i = 0; i < lateralCount; i++) {
     const startT = 0.06 + (i / lateralCount) * 0.65;
     const origin = tapCurve.getPointAt(startT);
 
     const angle = i * 2.39996;
-    const reach = (8.5 + (1 - startT) * 14.0) * (0.85 + (i % 3) * 0.16);
-    const drop = 6.5 + (i % 4) * 3.8 + rootCount * 0.35;
+    const reach = (9.5 + (1 - startT) * 15.0) * (0.85 + (i % 3) * 0.16);
+    const drop = 6.5 + (i % 4) * 3.8 + Math.min(8, rootCount * 0.15);
 
     const latCurve = new THREE.CatmullRomCurve3([
       origin.clone(),
@@ -179,15 +174,14 @@ function buildAchievementRootSystem(treeGroup, roots) {
     const startRad = 0.82 * (1 - startT * 0.45);
     rootGroup.add(createTaperedTubeMesh(latCurve, startRad, 0.06, 18, 8, primaryRootMat));
 
-    // Gắn nhãn tên Thành tựu lên các nhánh Rễ Cái tương ứng
-    if (i < roots.length) {
+    // Giới hạn tối đa 14 biển tên rễ tiêu biểu nhất để tránh lag khi có hàng trăm thành tựu
+    if (i < Math.min(14, roots.length)) {
       const tag = createFloatingLabel(`🏆 ${roots[i].text}`, 'root');
       const tagPos = latCurve.getPointAt(0.75);
       tag.position.set(tagPos.x, tagPos.y + 0.9, tagPos.z);
       rootGroup.add(tag);
     }
 
-    // Rễ Nhánh (Cấp 2) & Rễ Tơ phát sáng (Cấp 3) — càng nhiều thành tựu càng chi chít
     const subCount = rootCount >= 4 ? 3 : 2;
     for (let s = 0; s < subCount; s++) {
       const subT = 0.32 + s * 0.25;
@@ -212,7 +206,6 @@ function buildAchievementRootSystem(treeGroup, roots) {
 
       rootGroup.add(createTaperedTubeMesh(subCurve, startRad * 0.46, 0.025, 12, 6, secondaryRootMat));
 
-      // Rễ tơ linh khí li ti đan chéo
       if (rootCount >= 2) {
         const hairOrigin = subCurve.getPointAt(0.6);
         const hairEnd = new THREE.Vector3(
@@ -230,12 +223,11 @@ function buildAchievementRootSystem(treeGroup, roots) {
 }
 
 // =========================================================================
-// 2. THÂN ĐẠI THỤ PHÂN 4 TẦNG CAO TỚI 22M (CHẠM NGỌN SẼ DỪNG CAO THÊM)
+// 2. THÂN ĐẠI THỤ PHÂN 4 TẦNG CAO TỚI 22.5M (CHẠM NGỌN SẼ DỪNG CAO THÊM)
 // =========================================================================
 function buildTieredAncientTrunk(treeGroup, tree, metrics, barkMat, vineBarkMat) {
-  // Chiều cao tối đa chạm ngọn = 22.5m (tỉ lệ 1 cây = 500 người). Khi đạt 100% sẽ dừng ở 22.5m!
   const MAX_CROWN_HEIGHT = 22.5;
-  const MIN_SPROUT_HEIGHT = 9.5;
+  const MIN_SPROUT_HEIGHT = 10.5;
   const growthRatio = Math.min(1, Math.max(0, metrics.totalProgress / 100));
   const trunkH = MIN_SPROUT_HEIGHT + growthRatio * (MAX_CROWN_HEIGHT - MIN_SPROUT_HEIGHT);
 
@@ -246,13 +238,11 @@ function buildTieredAncientTrunk(treeGroup, tree, metrics, barkMat, vineBarkMat)
     new THREE.Vector3(0.35, trunkH, -0.2)
   ]);
 
-  // Thân chính khổng lồ: gốc bán kính 2.2m thuôn lên đỉnh 0.68m
   const mainTrunk = createTaperedTubeMesh(mainTrunkCurve, 2.2, 0.68, 36, 18, barkMat, 0.65);
   mainTrunk.castShadow = true;
   mainTrunk.receiveShadow = true;
   treeGroup.add(mainTrunk);
 
-  // 7 Rễ Bạnh cổ thụ bám chắc vào đảo 25.5m
   const buttressCount = 7;
   for (let b = 0; b < buttressCount; b++) {
     const angle = (b / buttressCount) * Math.PI * 2 + 0.3;
@@ -271,7 +261,6 @@ function buildTieredAncientTrunk(treeGroup, tree, metrics, barkMat, vineBarkMat)
     treeGroup.add(buttressMesh);
   }
 
-  // 6 Dây leo cổ thụ xoắn bện quanh thân chính
   const vineCount = 6;
   for (let v = 0; v < vineCount; v++) {
     const vinePts = [];
@@ -304,7 +293,6 @@ function buildTieredAncientTrunk(treeGroup, tree, metrics, barkMat, vineBarkMat)
     treeGroup.add(vineMesh);
   }
 
-  // Vòng đai & Biển tên đánh dấu các Tầng Phát Triển dọc thân cây
   const tiers = tree.tiers || [];
   tiers.forEach((tier, tIdx) => {
     const tPosRatio = 0.25 + (tIdx / Math.max(1, tiers.length - 1)) * 0.72;
@@ -332,15 +320,14 @@ function buildTieredAncientTrunk(treeGroup, tree, metrics, barkMat, vineBarkMat)
     }
   });
 
-  // Vương miện hào quang trên đỉnh ngọn khi cây chạm 100% (Dừng cao thêm)
   if (metrics.isCrownReached) {
     const topPt = mainTrunkCurve.getPointAt(1);
     const crownHalo = new THREE.Mesh(
-      new THREE.TorusGeometry(3.2, 0.14, 12, 48),
-      new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.85 })
+      new THREE.TorusGeometry(3.5, 0.16, 12, 48),
+      new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.9 })
     );
     crownHalo.rotation.x = Math.PI / 2;
-    crownHalo.position.set(topPt.x, topPt.y + 2.8, topPt.z);
+    crownHalo.position.set(topPt.x, topPt.y + 3.0, topPt.z);
     treeGroup.add(crownHalo);
   }
 
@@ -348,13 +335,12 @@ function buildTieredAncientTrunk(treeGroup, tree, metrics, barkMat, vineBarkMat)
 }
 
 // =========================================================================
-// 3. HỆ CÀNH PHÂN CẤP 3 LỚP: CÀNH LỚN (CON ĐƯỜNG) -> NHÁNH (GIAI ĐOẠN) -> NHÁNH NHỎ (THÓI QUEN)
+// 3. HỆ CÀNH PHÂN CẤP: CÀNH LỚN -> NHÁNH GIAI ĐOẠN -> NHÁNH NHỎ THÓI QUEN
 // =========================================================================
 function createHabitTwigHead(habit, isStageDone) {
   const twigHead = new THREE.Group();
   const ratio = Math.min(1.5, habit.freqCount / Math.max(1, habit.targetFreq));
 
-  // Tần suất càng cao -> lá kép càng nhiều & xanh đậm mướt mắt
   const leafPairs = Math.max(2, Math.min(6, 2 + Math.floor(habit.freqCount * 0.7)));
   const leafMat = new THREE.MeshStandardMaterial({
     color: ratio >= 0.8 ? 0x4d7c0f : (ratio >= 0.4 ? 0x65a30d : 0xa3e635),
@@ -378,7 +364,6 @@ function createHabitTwigHead(habit, isStageDone) {
     });
   }
 
-  // Chùm hoa / nụ hoa rủ xuống từ Nhánh Nhỏ Thói Quen
   const racemeLen = isStageDone ? 2.4 : (0.9 + Math.min(1.4, ratio * 1.2));
   const budGeo = new THREE.ConeGeometry(isStageDone ? 0.28 : 0.18, racemeLen, 8);
   budGeo.rotateX(Math.PI);
@@ -408,13 +393,11 @@ function buildHierarchicalCanopy(treeGroup, tree, metrics, trunkH, mainTrunkCurv
 
   const limbAnchors = [];
 
-  // Dựng các Cành Lớn (Primary Limbs) vươn từ các tầng thân cây
   for (let i = 0; i < totalLimbs; i++) {
     const pathObj = paths[i];
     const tierIdx = pathObj ? pathObj.tierIndex : (i % 4);
     const tierRatio = Math.min(1, tierIdx / 3);
 
-    // Gắn cành vào thân theo tầng tương ứng (từ 0.42 đến 0.96 chiều cao thân)
     const attachT = Math.min(0.97, 0.42 + tierRatio * 0.52);
     const origin = mainTrunkCurve.getPointAt(attachT);
 
@@ -450,20 +433,17 @@ function buildHierarchicalCanopy(treeGroup, tree, metrics, trunkH, mainTrunkCurv
     limbAnchors.push({ limbCurve, angle, reach, tipPt });
   }
 
-  // Gắn dữ liệu: CÀNH LỚN (Con đường) -> NHÁNH VỪA (Giai đoạn) -> NHÁNH NHỎ (Thói quen & Tần suất)
   paths.forEach((path, pIdx) => {
     const anchor = limbAnchors[pIdx];
     if (!anchor) return;
     const { limbCurve, angle, reach, tipPt } = anchor;
 
-    // Nhãn Cành Lớn (Con đường công việc)
     const pathTag = createFloatingLabel(`🌳 ${path.name}`, 'path');
     pathTag.position.set(tipPt.x * 1.06, tipPt.y + 1.6, tipPt.z * 1.06);
     treeGroup.add(pathTag);
 
     const stages = path.stages || [];
     stages.forEach((stage, sIdx) => {
-      // Nhánh Vừa (Giai đoạn) tách ra dọc theo Cành Lớn
       const attachT = Math.min(0.88, 0.30 + (sIdx / Math.max(1, stages.length)) * 0.56);
       const stageOrigin = limbCurve.getPointAt(attachT);
 
@@ -487,7 +467,6 @@ function buildHierarchicalCanopy(treeGroup, tree, metrics, trunkH, mainTrunkCurv
       stageMesh.castShadow = true;
       treeGroup.add(stageMesh);
 
-      // Chùm hoa lớn ở đầu Nhánh Giai Đoạn
       const stageFlower = createLushWisteriaRaceme(stage.done ? 5.2 : 2.8, stage.done);
       stageFlower.position.copy(stageTip);
       treeGroup.add(stageFlower);
@@ -499,7 +478,6 @@ function buildHierarchicalCanopy(treeGroup, tree, metrics, trunkH, mainTrunkCurv
       stageTag.position.set(stageTip.x, stageTip.y + 1.15, stageTip.z);
       treeGroup.add(stageTag);
 
-      // Nhánh Nhỏ (Thói quen & Tần suất) mọc chi chít dọc theo Nhánh Vừa
       const habits = stage.habits || [];
       habits.forEach((habit, hIdx) => {
         const hT = Math.min(0.9, 0.28 + (hIdx / Math.max(1, habits.length)) * 0.6);
@@ -507,7 +485,6 @@ function buildHierarchicalCanopy(treeGroup, tree, metrics, trunkH, mainTrunkCurv
 
         const hSide = hIdx % 2 === 0 ? 1 : -1;
         const hAngle = stageAngle + hSide * 0.68;
-        // Tần suất làm càng nhiều -> Nhánh nhỏ càng vươn dài & mập mạp
         const freqBoost = Math.min(1.8, 0.75 + habit.freqCount * 0.14);
         const twigLen = 1.85 * freqBoost;
 
@@ -530,7 +507,6 @@ function buildHierarchicalCanopy(treeGroup, tree, metrics, trunkH, mainTrunkCurv
     });
   });
 
-  // Rèm hoa Tử Đằng tổng thể rủ quanh vòm tán rộng 45m
   const curtainCount = Math.floor(85 + (metrics.totalProgress / 100) * 110);
   for (let c = 0; c < curtainCount; c++) {
     const rNorm = 0.25 + Math.sqrt(Math.random()) * 0.75;
@@ -581,13 +557,8 @@ export function buildWisteriaTree(treeGroup, tree) {
     roughness: 0.88
   });
 
-  // 1. Rễ Cọc & Hệ Rễ Thành Tựu 3 cấp sâu 45m dưới đáy hồ
   buildAchievementRootSystem(treeGroup, tree.roots || []);
-
-  // 2. Thân Đại Thụ phân 4 tầng cao tối đa 22.5m (dừng lại khi chạm ngọn)
   const { trunkH, mainTrunkCurve } = buildTieredAncientTrunk(treeGroup, tree, metrics, barkMat, vineBarkMat);
-
-  // 3. Hệ Cành Phân Cấp: Cành Lớn (Con đường) -> Nhánh Vừa (Giai đoạn) -> Nhánh Nhỏ (Thói quen/Tần suất)
   buildHierarchicalCanopy(treeGroup, tree, metrics, trunkH, mainTrunkCurve, barkMat, vineBarkMat);
 }
 
