@@ -5,116 +5,138 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cây Tử Đằng 3D — Vườn Mục Tiêu & Quá Trình</title>
   <link rel="stylesheet" href="style.css" />
-  <!-- Thư viện Three.js & OrbitControls -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 </head>
 <body>
-  <div class="app-layout">
-    <!-- KHU VỰC SÂN KHẤU 3D BÊN TRÁI -->
-    <main class="canvas-container">
-      <div id="tree3dContainer" class="tree-3d-viewport"></div>
+  <!-- THANH TIÊU ĐỀ TRÊN CÙNG -->
+  <header>
+    <div class="logo">🪻 Vườn Tử Đằng 3D</div>
 
-      <!-- Thẻ thông tin Mục tiêu đang chọn -->
-      <div class="hud-card top-left">
-        <div class="hud-header">
-          <span class="hud-badge">🪻 CÂY MỤC TIÊU</span>
-          <select id="treeSelector" class="tree-select"></select>
+    <div class="tree-selector">
+      <select id="treeSelect" title="Chọn cây mục tiêu"></select>
+      <button class="primary">+ Cây mới</button>
+      <button id="editLifeGoalBtn" title="Khắc mục tiêu lớn nhất cả cuộc đời lên Rễ Cọc dưới hồ" style="border-color: rgba(251, 191, 36, 0.55); color: #fde68a;">
+        💎 Mục tiêu đời
+      </button>
+      <button id="toggleSoundBtn" title="Bật/tắt âm thanh gió, suối & chuông thiền">🔇 Âm thanh</button>
+    </div>
+
+    <div class="streak-badge" title="Chuỗi ngày rèn luyện liên tục">
+      <span class="streak-fire">🔥</span>
+      <span>Chuỗi: <strong id="streakCount">0</strong> ngày</span>
+    </div>
+  </header>
+
+  <!-- KHU VỰC CHÍNH: SÂN KHẤU 3D BÊN TRÁI + BẢNG QUẢN LÝ BÊN PHẢI -->
+  <main>
+    <div class="canvas-container">
+      <div id="tree3dContainer" style="width: 100%; height: 100%;"></div>
+
+      <!-- Thông tin mục tiêu đang chọn -->
+      <div class="goal-overlay-compact">
+        <h2 id="goalTitle">Mục tiêu của bạn</h2>
+        <div class="goal-meta">
+          <span id="goalDates">📅 --/--/----</span>
+          <span id="goalCountdown">⏳ Đang tính...</span>
+          <span id="rootDepthLabel">🌱 Rễ: 0 tầng</span>
         </div>
-        <h1 id="activeTreeTitle" class="hud-title">Mục tiêu của bạn</h1>
-        <div class="hud-meta">
-          <span id="activeTreeDeadline">📅 Chưa đặt hạn</span>
-          <span id="activeTreeCountdown">⏳ Đang tính...</span>
+      </div>
+
+      <!-- Đồng hồ & Nút chuyển Ngày/Đêm -->
+      <div class="mini-clock-widget">
+        <span id="cycleIcon">☀️</span>
+        <span id="realTimeClock">12:00</span>
+        <button class="btn-cycle-toggle" title="Chuyển nhanh Ngày / Đêm">🌓</button>
+      </div>
+
+      <!-- Thanh tiến độ cột dọc bên trái -->
+      <div class="vertical-progress-container">
+        <div class="vp-percent" id="progressPercentText"><span id="progressText">0%</span></div>
+        <div class="vp-track">
+          <div class="vp-fill" id="progressBar" style="height: 0%"></div>
         </div>
+        <div class="vp-label">TIẾN ĐỘ</div>
       </div>
 
-      <!-- Thanh chỉ số Rễ, Mục tiêu cả đời, Nhánh & Đồng hồ Ngày/Đêm -->
-      <div class="hud-card top-right">
-        <div class="stat-pill"><span>🌱 Rễ: <strong id="rootCountDisplay">0</strong></span></div>
-        <button id="editLifeGoalBtn" class="stat-pill" style="cursor:pointer; border-color:rgba(251,191,36,0.55); color:#fde68a;" title="Đặt mục tiêu lớn nhất cả cuộc đời khắc trên Rễ Cọc">💎 Mục tiêu đời</button>
-        <div class="stat-pill"><span>🌸 Nhánh: <strong id="branchCountDisplay">0/0</strong></span></div>
-        <button id="toggleCycleBtn" class="stat-pill cycle-btn" title="Chuyển nhanh Ngày / Đêm">
-          <span id="cycleIcon">☀️</span> <span id="realTimeClock">12:00</span>
-        </button>
+      <div class="ground-label">
+        🖱️ Kéo chuột xoay 360° • Cuộn Zoom ngắm Rễ Cọc & 16 Cá Koi dưới hồ
       </div>
+    </div>
 
-      <!-- Thanh tiến độ dọc bên trái -->
-      <div class="progress-vertical-wrap">
-        <div class="progress-percent" id="progressPercentText">0%</div>
-        <div class="progress-track">
-          <div class="progress-fill" id="progressFillBar" style="height: 0%"></div>
-        </div>
-        <div class="progress-label">TIẾN ĐỘ</div>
-      </div>
-
-      <!-- Hướng dẫn thao tác góc dưới -->
-      <div class="hud-card bottom-left hint-pill">
-        🖱️ Kéo chuột xoay 360° • Cuộn để Zoom ngắm Rễ Cọc cả đời dưới hồ
-      </div>
-    </main>
-
-    <!-- BẢNG ĐIỀU KHIỂN QUẢN LÝ BÊN PHẢI -->
+    <!-- SIDEBAR QUẢN LÝ RỄ & NHÁNH -->
     <aside class="sidebar">
-      <div class="sidebar-header">
-        <h2>Quản lý Cây & Tiến trình</h2>
-        <button id="openNewTreeModalBtn" class="btn-primary btn-sm">+ Cây mới</button>
+      <div class="card">
+        <h3>
+          <span>🌱 Quá trình & Nền tảng (Rễ)</span>
+          <span id="rootCountBadge" style="font-size: 0.78rem; color: var(--muted);">0 lần</span>
+        </h3>
+        <div class="input-row">
+          <input type="text" id="rootInput" placeholder="VD: Học 2 tiếng mỗi tối..." />
+          <button class="primary">+</button>
+        </div>
+        <ul id="rootList" class="item-list"></ul>
       </div>
 
-      <!-- Phần 1: Quá trình (Rễ cây) -->
-      <section class="panel-section">
-        <div class="section-title">
-          <h3>🌱 Quá trình & Nền tảng (Nhánh Rễ)</h3>
-          <span class="sub-hint">Bồi đắp nền tảng nuôi Rễ Cọc cả đời</span>
+      <div class="card">
+        <h3>
+          <span>🪻 Các nhánh mục tiêu (Hoa)</span>
+          <span id="branchCountBadge" style="font-size: 0.78rem; color: var(--muted);">0/0</span>
+        </h3>
+        <div class="input-row">
+          <input type="text" id="branchInput" placeholder="VD: Hoàn thành giai đoạn 1..." />
+          <button class="primary">+</button>
         </div>
-        <form id="addRootForm" class="inline-form">
-          <input type="text" id="rootInput" placeholder="VD: Học 2 tiếng mỗi tối..." required />
-          <input type="date" id="rootDateInput" />
-          <button type="submit" class="btn-secondary">+</button>
-        </form>
-        <ul id="rootList" class="item-list"></ul>
-      </section>
-
-      <!-- Phần 2: Mục tiêu nhánh (Hoa tử đằng) -->
-      <section class="panel-section">
-        <div class="section-title">
-          <h3>🪻 Các nhánh mục tiêu (Hoa)</h3>
-          <span class="sub-hint">Hoàn thành để nở hoa tím</span>
-        </div>
-        <form id="addBranchForm" class="inline-form">
-          <input type="text" id="branchInput" placeholder="VD: Thi đạt chứng chỉ..." required />
-          <button type="submit" class="btn-secondary">+</button>
-        </form>
         <ul id="branchList" class="item-list"></ul>
-      </section>
+      </div>
 
-      <!-- Phần 3: Lịch sử hoạt động & Xóa cây -->
-      <section class="panel-section">
-        <div class="section-title">
-          <h3>📜 Nhật ký & Tùy chọn</h3>
-          <button id="deleteTreeBtn" class="btn-danger-text">Xóa cây này</button>
+      <div class="card">
+        <h3><span>⚙️ Cài đặt Cây hiện tại</span></h3>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+          <label style="font-size: 0.8rem; color: var(--muted);">Hạn chót:</label>
+          <input type="date" id="editDeadline" style="flex: 1;" />
+          <button class="btn-sm btn-danger">Xóa cây</button>
         </div>
-        <ul id="logList" class="log-list"></ul>
-      </section>
+      </div>
     </aside>
-  </div>
+  </main>
 
-  <!-- MODAL TẠO CÂY MỚI -->
-  <div id="newTreeModal" class="modal-backdrop hidden">
-    <div class="modal-box">
-      <h3>🌱 Gieo hạt Cây Tử Đằng mới</h3>
-      <form id="createTreeForm">
-        <label>Tên mục tiêu lớn của cây:</label>
-        <input type="text" id="newTreeTitle" placeholder="VD: Chinh phục Lập trình Web" required />
-        <label>Hạn hoàn thành dự kiến:</label>
-        <input type="date" id="newTreeDeadline" />
-        <div class="modal-actions">
-          <button type="button" id="closeModalBtn" class="btn-ghost">Hủy</button>
-          <button type="submit" class="btn-primary">Gieo mầm</button>
-        </div>
-      </form>
+  <!-- THANH GÕ LỆNH NHANH (COMMAND TERMINAL) -->
+  <div class="command-bar">
+    <div id="cmdLog" class="cmd-log">🪻 Chào mừng trở lại Vườn Tử Đằng! Gõ /help để xem các lệnh nhanh.</div>
+    <div class="cmd-input-wrap">
+      <span class="cmd-prompt">&gt;</span>
+      <input type="text" id="cmdInput" placeholder="Nhập lệnh (/cay, /re, /nhanh, /xong) hoặc gõ trực tiếp quá trình hôm nay..." />
+      <button class="primary btn-sm">Gửi</button>
+    </div>
+    <div class="cmd-hints">
+      Gợi ý: <code>/re Đọc sách 30p</code> • <code>/nhanh Thi thử</code> • <code>/xong 1</code> • <code>/cay Học IELTS | 90</code>
     </div>
   </div>
 
-  <script type="module" src="js/main.js"></script>
+  <!-- MODAL GIEO HẠT CÂY MỚI -->
+  <div id="newTreeModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>🌱 Gieo hạt Cây Tử Đằng mới</h3>
+      <div class="form-group">
+        <label>Tên mục tiêu lớn của cây:</label>
+        <input type="text" id="newTreeName" placeholder="VD: Chinh phục Lập trình Web" />
+      </div>
+      <div class="form-group">
+        <label>Ngày bắt đầu:</label>
+        <input type="date" id="newTreeStart" />
+      </div>
+      <div class="form-group">
+        <label>Hạn hoàn thành dự kiến:</label>
+        <input type="date" id="newTreeEnd" />
+      </div>
+      <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px;">
+        <button>Hủy</button>
+        <button class="primary">Gieo mầm</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js?v=8"></script>
 </body>
 </html>
