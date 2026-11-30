@@ -1,5 +1,7 @@
 // --- NHÁNH ĐỒ HỌA 3: CÂY TỬ ĐẰNG CỔ THỤ XOẮN THÂN & BIỂN HOA RÈM RỦ ---
 
+import { buildRootSystem } from './root-system.js?v=1';
+
 export const flowerClusters = [];
 export const leafClusters = [];
 
@@ -16,28 +18,9 @@ export function buildWisteriaTree(treeGroup, tree) {
 
   const barkMat = new THREE.MeshStandardMaterial({ color: 0x3b281e, roughness: 0.94, metalness: 0.04 });
   const vineBarkMat = new THREE.MeshStandardMaterial({ color: 0x4a3525, roughness: 0.88 });
-  const rootMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 });
 
-  // 1. BỘ RỄ DƯỚI LÒNG HỒ
-  const numMainRoots = Math.min(18, Math.max(5, 4 + Math.floor(rootCount * 0.75)));
-  const maxDepth = Math.min(9.5, 2.2 + rootCount * 0.35);
-
-  for (let i = 0; i < numMainRoots; i++) {
-    const angle = (i / numMainRoots) * Math.PI * 2 + (i % 3) * 0.25;
-    const spread = 0.9 + (i % 4) * 0.55 + Math.min(2.2, rootCount * 0.08);
-    const depth = maxDepth * (0.65 + (i % 3) * 0.18);
-
-    const rCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(Math.cos(angle) * 0.3, 0.15, Math.sin(angle) * 0.3),
-      new THREE.Vector3(Math.cos(angle) * (spread * 0.65), -0.35, Math.sin(angle) * (spread * 0.65)),
-      new THREE.Vector3(Math.cos(angle + 0.35) * spread, -depth * 0.55, Math.sin(angle + 0.35) * spread),
-      new THREE.Vector3(Math.cos(angle - 0.2) * (spread * 0.7), -depth, Math.sin(angle - 0.2) * (spread * 0.7))
-    ]);
-
-    const rootMesh = new THREE.Mesh(new THREE.TubeGeometry(rCurve, 18, 0.09, 7, false), rootMat);
-    treeGroup.add(rootMesh);
-  }
-
+  // 1. BỘ RỄ CỌC CẢ ĐỜI & NHÁNH RỄ THUÔN NHỌN DƯỚI LÒNG HỒ
+  buildRootSystem(treeGroup, rootCount);
   // 2. THÂN CỔ THỤ XOẮN BỆN GÂN GUỐC
   const trunkH = 3.6 + Math.min(1.0, rootCount * 0.04);
 
