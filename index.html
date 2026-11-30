@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cây Thành Tựu - Achievement Tree</title>
+  <style>
+    :root {
+      --sky-top: #0f172a;
+      --sky-bottom: #1e293b;
+      --soil-top: #3e2723;
+      --soil-bottom: #1b0f0a;
+      --accent: #10b981;
+      --accent-hover: #059669;
+      --fire: #f97316;
+      --panel-bg: rgba(15, 23, 42, 0.85);
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      background-color: var(--sky-top);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* TOP BAR */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 24px;
+      background: rgba(15, 23, 42, 0.95);
+      border-bottom: 1px solid var(--border);
+      z-index: 10;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .tree-selector {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    select, input, button {
+      background: rgba(30, 41, 59, 0.9);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+
+    select:focus, input:focus {
+      border-color: var(--accent);
+    }
+
+    button {
+      cursor: pointer;
+      transition: all 0.2s;
+      font-weight: 600;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #022c22;
+      border: none;
+    }
+
+    button.primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .streak-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(135deg, rgba(249, 115, 22, 0.2), rgba(234, 88, 12, 0.1));
+      border: 1px solid rgba(249, 115, 22, 0.5);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-weight: 700;
+      color: #fdba74;
+    }
+
+    .streak-fire {
+      font-size: 1.2rem;
+      animation: pulse 1.5s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.2); }
+    }
+
+    /* MAIN LAYOUT */
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      overflow: hidden;
+    }
+
+    @media (max-width: 900px) {
+      main {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr 1fr;
+      }
+    }
+
+    /* TREE CANVAS AREA */
+    .canvas-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(to bottom, var(--sky-top) 0%, var(--sky-bottom) 55%, var(--soil-top) 55%, var(--soil-bottom) 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+    }
+
+    .ground-label {
+      position: absolute;
+      left: 16px;
+      top: 55%;
+      transform: translateY(-50%);
+      background: rgba(0, 0, 0, 0.5);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      color: #d7ccc8;
+      pointer-events: none;
+    }
+
+    .goal-overlay {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      z-index: 5;
+    }
+
+    .goal-info h2 {
+      font-size: 1.15rem;
+      margin-bottom: 4px;
+    }
+
+    .goal-meta {
+      font-size: 0.82rem;
+      color: var(--muted);
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .progress-box {
+      min-width: 150px;
+      text-align: right;
+    }
+
+    .progress-bar-bg {
+      width: 100%;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #10b981, #34d399);
+      width: 0%;
+      transition: width 0.5s ease;
+    }
+
+    svg#treeSvg {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* RIGHT SIDEBAR */
+    .sidebar {
+      background: rgba(15, 23, 42, 0.95);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 16px;
+      gap: 18px;
+    }
+
+    .card {
+      background: rgba(30, 41, 59, 0.6);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .card h3 {
+      font-size: 0.95rem;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #e2e8f0;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .input-row input {
+      flex: 1;
+    }
+
+    .item-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+
+    .item-list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(15, 23, 42, 0.7);
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      border: 1px solid transparent;
+    }
+
+    .item-list li.done {
+      border-color: rgba(16, 185, 129, 0.4);
+      color: #a7f3d0;
+    }
+
+    .item-list li.done span.title {
+      text-decoration: line-through;
+      opacity: 0.8;
+    }
+
+    .item-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .btn-sm {
+      padding: 4px 8px;
+      font-size: 0.78rem;
+      border-radius: 6px;
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.2);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+
+    /* COMMAND TERMINAL FOOTER */
+    .command-bar {
+      background: #090d16;
+      border-top: 1px solid var(--border);
+      padding: 10px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 20;
+    }
+
+    .cmd-log {
+      font-family: 'Consolas', monospace;
+      font-size: 0.8rem;
+      color: #38bdf8;
+      min-height: 18px;
+    }
+
+    .cmd-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .cmd-prompt {
+      color: var(--accent);
+      font-family: 'Consolas', monospace;
+      font-weight: bold;
+    }
+
+    .cmd-input-wrap input {
+      flex: 1;
+      background: #0f172a;
+      font-family: 'Consolas', monospace;
+      border: 1px solid #334155;
+    }
+
+    .cmd-hints {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    code {
+      background: rgba(255, 255, 255, 0.08);
+      padding: 2px 5px;
+      border-radius: 4px;
+      color: #e2e8f0;
+    }
+
+    /* MODAL */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      z-index: 50;
+    }
+
+    .modal-backdrop.active {
+      display: flex;
+    }
+
+    .modal {
+      background: #1e293b;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      width: 90%;
+      max-width: 420px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo">🌱 Cây Thành Tựu</div>
+    <div class="tree-selector">
+      <select id="treeSelect" onchange="switchTree(this.value)"></select>
+      <button class="primary" onclick="openModal()">+ Trồng Cây Mới</button>
+    </div>
+    <div class="streak-badge" title="Duy trì nhập quá trình hoặc hoàn thành nhánh mỗi ngày để giữ chuỗi!">
+      <span class="streak-fire">🔥</span>
+      <span>Chuỗi: <strong id="streakCount">0</strong> ngày</span>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <main>
+    <!-- TREE VISUALIZATION -->
+    <div class="canvas-container">
+      <div class="goal-overlay">
+        <div class="goal-info">
+          <h2 id="goalTitle">Mục tiêu của bạn</h2>
+          <div class="goal-meta">
+            <span id="goalDates">📅 Thời gian: --</span>
+            <span id="goalCountdown">⏳ Còn lại: --</span>
+            <span id="rootDepthLabel">🌿 Độ sâu rễ: 0 tầng</span>
+          </div>
+        </div>
+        <div class="progress-box">
+          <strong id="progressText">0% Hoàn thành</strong>
+          <div class="progress-bar-bg">
+            <div class="progress-bar-fill" id="progressBar"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ground-label">🌍 MẶT ĐẤT (Trên: Nhánh việc cần làm | Dưới: Rễ quá trình)</div>
+
+      <svg id="treeSvg" viewBox="0 0 800 600" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+
+    <!-- SIDEBAR CONTROLS -->
+    <aside class="sidebar">
+      <!-- ROOTS: DAILY PROCESS -->
+      <div class="card">
+        <h3>
+          <span>🪱 Quá trình (Nuôi rễ bám sâu)</span>
+          <span style="font-size: 0.78rem; color: #fbbf24;" id="rootCountBadge">0 lần</span>
+        </h3>
+        <div class="input-row">
+          <input type="text" id="rootInput" placeholder="VD: Học từ vựng 30 phút..." onkeydown="if(event.key==='Enter') addRootUI()" />
+          <button class="primary" onclick="addRootUI()">+ Rễ</button>
+        </div>
+        <ul class="item-list" id="rootList"></ul>
+      </div>
+
+      <!-- BRANCHES: TASKS / MILESTONES -->
+      <div class="card">
+        <h3>
+          <span>🌿 Các nhánh (Việc cần làm)</span>
+          <span style="font-size: 0.78rem; color: #34d399;" id="branchCountBadge">0/0</span>
+        </h3>
+        <div class="input-row">
+          <input type="text" id="branchInput" placeholder="VD: Thi thử đạt 6.5..." onkeydown="if(event.key==='Enter') addBranchUI()" />
+          <button class="primary" onclick="addBranchUI()">+ Nhánh</button>
+        </div>
+        <ul class="item-list" id="branchList"></ul>
+      </div>
+
+      <!-- SETTINGS & TIME -->
+      <div class="card">
+        <h3>⚙️ Cài đặt thời gian mục tiêu</h3>
+        <div class="form-group" style="margin-bottom: 8px;">
+          <label>Hạn chót (Deadline):</label>
+          <input type="date" id="editDeadline" onchange="updateDeadline(this.value)" />
+        </div>
+        <button class="btn-sm btn-danger" style="width: 100%;" onclick="deleteCurrentTree()">🗑️ Xóa cây hiện tại</button>
+      </div>
+    </aside>
+  </main>
+
+  <!-- COMMAND TERMINAL -->
+  <footer class="command-bar">
+    <div class="cmd-log" id="cmdLog">Hệ thống sẵn sàng. Gõ /help để xem danh sách lệnh nhanh!</div>
+    <div class="cmd-input-wrap">
+      <span class="cmd-prompt">CâyLệnh &gt;</span>
+      <input type="text" id="cmdInput" placeholder="Nhập lệnh... VD: /re Đọc 20 trang sách  hoặc  /nhanh Hoàn thành bài tập 1" onkeydown="if(event.key==='Enter') handleCommand()" />
+      <button class="primary" onclick="handleCommand()">Gửi lệnh</button>
+    </div>
+    <div class="cmd-hints">
+      Lệnh nhanh: <code>/cay Tên | Số_ngày</code> • <code>/re Nội dung quá trình</code> • <code>/nhanh Tên việc</code> • <code>/xong Tên việc</code> • <code>/help</code>
+    </div>
+  </footer>
+
+  <!-- NEW TREE MODAL -->
+  <div class="modal-backdrop" id="newTreeModal">
+    <div class="modal">
+      <h3>🌱 Trồng Cây Mục Tiêu Mới</h3>
+      <div class="form-group">
+        <label>Tên mục tiêu (Cây):</label>
+        <input type="text" id="newTreeName" placeholder="VD: Chinh phục IELTS 7.5" />
+      </div>
+      <div class="form-group">
+        <label>Ngày bắt đầu:</label>
+        <input type="date" id="newTreeStart" />
+      </div>
+      <div class="form-group">
+        <label>Hạn chót hoàn thành:</label>
+        <input type="date" id="newTreeEnd" />
+      </div>
+      <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px;">
+        <button onclick="closeModal()">Hủy</button>
+        <button class="primary" onclick="createTreeFromModal()">Bắt đầu trồng</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- STATE & STORAGE ---
+    const STORAGE_KEY = 'achievement_tree_data_v1';
+    let appState = {
+      trees: [],
+      activeTreeId: null,
+      streak: 0,
+      lastActiveDate: null
+    };
+
+    function getTodayStr() {
+      return new Date().toISOString().split('T')[0];
+    }
+
+    function addDaysStr(dateStr, days) {
+      const d = new Date(dateStr);
+      d.setDate(d.getDate() + days);
+      return d.toISOString().split('T')[0];
+    }
+
+    function loadState() {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        appState = JSON.parse(raw);
+        validateStreak();
+      } else {
+        // Default sample tree
+        const today = getTodayStr();
+        const sampleTree = {
+          id: 'tree_' + Date.now(),
+          name: 'Thành thạo Lập trình Web',
+          startDate: today,
+          endDate: addDaysStr(today, 60),
+          roots: [
+            { id: 'r1', text: 'Code 1 tiếng mỗi tối', date: today },
+            { id: 'r2', text: 'Đọc tài liệu về DOM & SVG', date: today }
+          ],
+          branches: [
+            { id: 'b1', text: 'Xây dựng khung HTML/CSS', done: true },
+            { id: 'b2', text: 'Làm chức năng vẽ cây SVG', done: true },
+            { id: 'b3', text: 'Tích hợp hệ thống nhận lệnh', done: false },
+            { id: 'b4', text: 'Deploy web lên GitHub Pages', done: false }
+          ]
+        };
+        appState.trees = [sampleTree];
+        appState.activeTreeId = sampleTree.id;
+        appState.streak = 1;
+        appState.lastActiveDate = today;
+        saveState();
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+    }
+
+    // --- STREAK LOGIC (DUOLINGO / TIKTOK STYLE) ---
+    function validateStreak() {
+      if (!appState.lastActiveDate) return;
+      const today = getTodayStr();
+      const yesterday = addDaysStr(today, -1);
+      if (appState.lastActiveDate !== today && appState.lastActiveDate !== yesterday) {
+        appState.streak = 0;
+        saveState();
+      }
+    }
+
+    function recordActivity() {
+      const today = getTodayStr();
+      if (appState.lastActiveDate === today) {
+        if (appState.streak === 0) appState.streak = 1;
+      } else if (appState.lastActiveDate === addDaysStr(today, -1)) {
+        appState.streak += 1;
+      } else {
+        appState.streak = 1;
+      }
+      appState.lastActiveDate = today;
+      saveState();
+    }
+
+    // --- TREE OPERATIONS ---
+    function getActiveTree() {
+      return appState.trees.find(t => t.id === appState.activeTreeId) || appState.trees[0];
+    }
+
+    function switchTree(id) {
+      appState.activeTreeId = id;
+      saveState();
+      render();
+    }
+
+    function createTree(name, startDate, endDate) {
+      const newTree = {
+        id: 'tree_' + Date.now(),
+        name: name.trim() || 'Mục tiêu mới',
+        startDate: startDate || getTodayStr(),
+        endDate: endDate || addDaysStr(getTodayStr(), 30),
+        roots: [],
+        branches: []
+      };
+      appState.trees.push(newTree);
+      appState.activeTreeId = newTree.id;
+      recordActivity();
+      render();
+      logCmd(`🌱 Đã gieo hạt mục tiêu mới: "${newTree.name}"`);
+    }
+
+    function deleteCurrentTree() {
+      if (appState.trees.length <= 1) {
+        alert('Cậu cần giữ lại ít nhất 1 cái cây trong vườn nhé!');
+        return;
+      }
+      if (!confirm('Xóa cây mục tiêu này?')) return;
+      appState.trees = appState.trees.filter(t => t.id !== appState.activeTreeId);
+      appState.activeTreeId = appState.trees[0].id;
+      saveState();
+      render();
+    }
+
+    function updateDeadline(newDate) {
+      const tree = getActiveTree();
+      if (tree && newDate) {
+        tree.endDate = newDate;
+        saveState();
+        render();
+      }
+    }
+
+    // --- ROOTS (PROCESS) ---
+    function addRoot(text) {
+      if (!text.trim()) return;
+      const tree = getActiveTree();
+      tree.roots.unshift({
+        id: 'r_' + Date.now(),
+        text: text.trim(),
+        date: getTodayStr()
+      });
+      recordActivity();
+      render();
+      logCmd(`🪱 Rễ đâm sâu thêm! Đã ghi nhận quá trình: "${text.trim()}" (+1 Chuỗi 🔥)`);
+    }
+
+    function addRootUI() {
+      const input = document.getElementById('rootInput');
+      addRoot(input.value);
+      input.value = '';
+    }
+
+    function removeRoot(id) {
+      const tree = getActiveTree();
+      tree.roots = tree.roots.filter(r => r.id !== id);
+      saveState();
+      render();
+    }
+
+    // --- BRANCHES (TASKS) ---
+    function addBranch(text) {
+      if (!text.trim()) return;
+      const tree = getActiveTree();
+      tree.branches.push({
+        id: 'b_' + Date.now(),
+        text: text.trim(),
+        done: false
+      });
+      saveState();
+      render();
+      logCmd(`🌿 Đã mọc thêm nhánh việc mới: "${text.trim()}"`);
+    }
+
+    function addBranchUI() {
+      const input = document.getElementById('branchInput');
+      addBranch(input.value);
+      input.value = '';
+    }
+
+    function toggleBranch(id) {
+      const tree = getActiveTree();
+      const b = tree.branches.find(item => item.id === id);
+      if (b) {
+        b.done = !b.done;
+        if (b.done) {
+          recordActivity();
+          logCmd(`🌸 Tuyệt vời! Nhánh "${b.text}" đã nở hoa hoàn thành!`);
+        }
+        saveState();
+        render();
+      }
+    }
+
+    function removeBranch(id) {
+      const tree = getActiveTree();
+      tree.branches = tree.branches.filter(b => b.id !== id);
+      saveState();
+      render();
+    }
+
+    // --- COMMAND PARSER ---
+    function logCmd(msg) {
+      document.getElementById('cmdLog').textContent = msg;
+    }
+
+    function handleCommand() {
+      const input = document.getElementById('cmdInput');
+      const raw = input.value.trim();
+      if (!raw) return;
+      input.value = '';
+
+      const parts = raw.split(' ');
+      const cmd = parts[0].toLowerCase();
+      const arg = parts.slice(1).join(' ').trim();
+
+      if (cmd === '/help') {
+        logCmd('Lệnh: /cay Tên | Số_ngày  •  /re Nội dung  •  /nhanh Tên việc  •  /xong Tên việc (hoặc số thứ tự)');
+        return;
+      }
+
+      if (cmd === '/cay') {
+        if (!arg) return logCmd('⚠️ Cú pháp: /cay Tên mục tiêu | Số ngày (VD: /cay Học tiếng Anh | 90)');
+        const [name, daysStr] = arg.split('|');
+        const days = parseInt(daysStr) || 30;
+        const today = getTodayStr();
+        createTree(name, today, addDaysStr(today, days));
+        return;
+      }
+
+      if (cmd === '/re') {
+        if (!arg) return logCmd('⚠️ Cú pháp: /re Nội dung quá trình hôm nay');
+        addRoot(arg);
+        return;
+      }
+
+      if (cmd === '/nhanh') {
+        if (!arg) return logCmd('⚠️ Cú pháp: /nhanh Tên công việc cần làm');
+        addBranch(arg);
+        return;
+      }
+
+      if (cmd === '/xong') {
+        if (!arg) return logCmd('⚠️ Cú pháp: /xong Tên nhánh hoặc số thứ tự nhánh (VD: /xong 1)');
+        const tree = getActiveTree();
+        const idx = parseInt(arg) - 1;
+        let target = null;
+        if (!isNaN(idx) && tree.branches[idx]) {
+          target = tree.branches[idx];
+        } else {
+          target = tree.branches.find(b => b.text.toLowerCase().includes(arg.toLowerCase()));
+        }
+        if (target) {
+          if (!target.done) toggleBranch(target.id);
+          else logCmd(`ℹ️ Nhánh "${target.text}" đã hoàn thành trước đó rồi.`);
+        } else {
+          logCmd(`❌ Không tìm thấy nhánh nào khớp với "${arg}"`);
+        }
+        return;
+      }
+
+      // Default fallback: treat natural text without slash as a root log if user just types their daily progress
+      if (!raw.startsWith('/')) {
+        addRoot(raw);
+      } else {
+        logCmd(`❓ Lệnh "${cmd}" không hợp lệ. Gõ /help để xem hướng dẫn.`);
+      }
+    }
+
+    // --- SVG TREE RENDERER ---
+    function renderTreeSVG(tree) {
+      const svg = document.getElementById('treeSvg');
+      svg.innerHTML = '';
+
+      const groundY = 330; // 55% of 600
+      const centerX = 400;
+
+      // 1. Ground line
+      const groundLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      groundLine.setAttribute('x1', 0);
+      groundLine.setAttribute('y1', groundY);
+      groundLine.setAttribute('x2', 800);
+      groundLine.setAttribute('y2', groundY);
+      groundLine.setAttribute('stroke', '#5d4037');
+      groundLine.setAttribute('stroke-width', '4');
+      svg.appendChild(groundLine);
+
+      // 2. Draw Roots (Underground: y > 330)
+      const rootCount = tree.roots.length;
+      const maxDepth = Math.min(240, 40 + rootCount * 18);
+      const trunkBaseWidth = Math.min(34, 14 + rootCount * 1.5);
+
+      // Main taproot
+      const mainRoot = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      mainRoot.setAttribute('d', `M ${centerX} ${groundY} Q ${centerX - 8} ${groundY + maxDepth * 0.5} ${centerX} ${groundY + maxDepth}`);
+      mainRoot.setAttribute('stroke', '#8d6e63');
+      mainRoot.setAttribute('stroke-width', Math.max(4, trunkBaseWidth * 0.45));
+      mainRoot.setAttribute('fill', 'none');
+      mainRoot.setAttribute('stroke-linecap', 'round');
+      svg.appendChild(mainRoot);
+
+      // Lateral roots per logged process
+      tree.roots.slice(0, 16).forEach((root, i) => {
+        const side = i % 2 === 0 ? -1 : 1;
+        const level = Math.floor(i / 2) + 1;
+        const startY = groundY + Math.min(maxDepth - 10, level * 22);
+        const spreadX = side * (35 + level * 22 + (i % 3) * 10);
+        const endY = startY + 25 + (i % 3) * 12;
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', `M ${centerX} ${startY} Q ${centerX + spreadX * 0.5} ${startY + 5} ${centerX + spreadX} ${endY}`);
+        path.setAttribute('stroke', i < 4 ? '#bcaaa4' : '#795548');
+        path.setAttribute('stroke-width', Math.max(2, 6 - level * 0.4));
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke-linecap', 'round');
+        svg.appendChild(path);
+
+        // Nutrient glow dot at root tip
+        const tip = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        tip.setAttribute('cx', centerX + spreadX);
+        tip.setAttribute('cy', endY);
+        tip.setAttribute('r', '3');
+        tip.setAttribute('fill', '#fbbf24');
+        svg.appendChild(tip);
+      });
+
+      // 3. Draw Trunk (Above ground: y < 330)
+      const doneBranches = tree.branches.filter(b => b.done).length;
+      const totalBranches = tree.branches.length;
+      const trunkHeight = Math.min(200, 110 + totalBranches * 12 + doneBranches * 8);
+      const topY = groundY - trunkHeight;
+
+      const trunk = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      trunk.setAttribute('d', `M ${centerX - trunkBaseWidth / 2} ${groundY} L ${centerX - 6} ${topY} L ${centerX + 6} ${topY} L ${centerX + trunkBaseWidth / 2} ${groundY} Z`);
+      trunk.setAttribute('fill', '#6d4c41');
+      svg.appendChild(trunk);
+
+      // 4. Draw Branches (Tasks)
+      if (totalBranches === 0) {
+        // Little sprout if no branches yet
+        const sprout = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        sprout.setAttribute('cx', centerX);
+        sprout.setAttribute('cy', topY);
+        sprout.setAttribute('r', '14');
+        sprout.setAttribute('fill', '#10b981');
+        svg.appendChild(sprout);
+      } else {
+        tree.branches.forEach((branch, i) => {
+          const side = i % 2 === 0 ? -1 : 1;
+          const tier = Math.floor(i / 2);
+          const ratio = (tier + 1) / (Math.ceil(totalBranches / 2) + 0.5);
+          const startY = groundY - trunkHeight * (0.3 + ratio * 0.65);
+          const lengthX = side * (90 + (tier % 2) * 35);
+          const endY = startY - 35 - (i % 2) * 15;
+          const endX = centerX + lengthX;
+
+          // Branch limb
+          const limb = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          limb.setAttribute('d', `M ${centerX} ${startY} Q ${centerX + lengthX * 0.5} ${startY - 10} ${endX} ${endY}`);
+          limb.setAttribute('stroke', branch.done ? '#10b981' : '#8d6e63');
+          limb.setAttribute('stroke-width', branch.done ? '6' : '4');
+          limb.setAttribute('fill', 'none');
+          limb.setAttribute('stroke-linecap', 'round');
+          svg.appendChild(limb);
+
+          // Foliage / Bud
+          const canopy = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          canopy.setAttribute('cx', endX);
+          canopy.setAttribute('cy', endY);
+          canopy.setAttribute('r', branch.done ? '22' : '11');
+          canopy.setAttribute('fill', branch.done ? 'rgba(16, 185, 129, 0.85)' : 'rgba(148, 163, 184, 0.35)');
+          canopy.setAttribute('stroke', branch.done ? '#6ee7b7' : '#64748b');
+          canopy.setAttribute('stroke-width', '2');
+          canopy.style.cursor = 'pointer';
+          canopy.onclick = () => toggleBranch(branch.id);
+          svg.appendChild(canopy);
+
+          // Flower / Fruit if completed
+          if (branch.done) {
+            const fruit = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            fruit.setAttribute('cx', endX + side * 6);
+            fruit.setAttribute('cy', endY - 5);
+            fruit.setAttribute('r', '4');
+            fruit.setAttribute('fill', '#fb7185');
+            svg.appendChild(fruit);
+          }
+
+          // Branch Label
+          const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          label.setAttribute('x', endX + side * 26);
+          label.setAttribute('y', endY + 4);
+          label.setAttribute('fill', branch.done ? '#a7f3d0' : '#cbd5e1');
+          label.setAttribute('font-size', '12');
+          label.setAttribute('font-weight', branch.done ? 'bold' : 'normal');
+          label.setAttribute('text-anchor', side === -1 ? 'end' : 'start');
+          label.textContent = (branch.done ? '✓ ' : '') + (branch.text.length > 22 ? branch.text.slice(0, 22) + '...' : branch.text);
+          svg.appendChild(label);
+        });
+      }
+    }
+
+    // --- UI RENDER ---
+    function render() {
+      const tree = getActiveTree();
+      if (!tree) return;
+
+      // Tree Selector
+      const select = document.getElementById('treeSelect');
+      select.innerHTML = appState.trees.map(t =>
+        `<option value="${t.id}" ${t.id === tree.id ? 'selected' : ''}>🌳 ${t.name}</option>`
+      ).join('');
+
+      // Streak
+      document.getElementById('streakCount').textContent = appState.streak;
+
+      // Header Info
+      document.getElementById('goalTitle').textContent = tree.name;
+      document.getElementById('goalDates').textContent = `📅 ${tree.startDate} → ${tree.endDate}`;
+      document.getElementById('editDeadline').value = tree.endDate;
+
+      const diffDays = Math.ceil((new Date(tree.endDate) - new Date(getTodayStr())) / (1000 * 60 * 60 * 24));
+      document.getElementById('goalCountdown').textContent = diffDays >= 0
+        ? `⏳ Còn ${diffDays} ngày`
+        : `⚠️ Quá hạn ${Math.abs(diffDays)} ngày`;
+
+      document.getElementById('rootDepthLabel').textContent = `🌿 Độ sâu rễ: ${tree.roots.length} tầng`;
+
+      // Progress calculation (Branches 80% weight + Roots 20% bonus up to 10 roots)
+      const branchScore = tree.branches.length > 0
+        ? (tree.branches.filter(b => b.done).length / tree.branches.length) * 80
+        : 0;
+      const rootScore = Math.min(20, tree.roots.length * 2);
+      const totalPercent = Math.round(tree.branches.length === 0 ? Math.min(100, tree.roots.length * 10) : branchScore + rootScore);
+
+      document.getElementById('progressText').textContent = `${totalPercent}% Hoàn thành`;
+      document.getElementById('progressBar').style.width = `${totalPercent}%`;
+
+      // Root List
+      document.getElementById('rootCountBadge').textContent = `${tree.roots.length} lần`;
+      const rootList = document.getElementById('rootList');
+      rootList.innerHTML = tree.roots.map(r => `
+        <li>
+          <div>
+            <div class="title">${r.text}</div>
+            <small style="color: var(--muted); font-size: 0.72rem;">${r.date}</small>
+          </div>
+          <button class="btn-sm btn-danger" onclick="removeRoot('${r.id}')">×</button>
+        </li>
+      `).join('');
+
+      // Branch List
+      const doneCount = tree.branches.filter(b => b.done).length;
+      document.getElementById('branchCountBadge').textContent = `${doneCount}/${tree.branches.length}`;
+      const branchList = document.getElementById('branchList');
+      branchList.innerHTML = tree.branches.map((b, index) => `
+        <li class="${b.done ? 'done' : ''}">
+          <span class="title" style="cursor:pointer;" onclick="toggleBranch('${b.id}')">
+            ${index + 1}. ${b.text}
+          </span>
+          <div class="item-actions">
+            <button class="btn-sm ${b.done ? '' : 'primary'}" onclick="toggleBranch('${b.id}')">
+              ${b.done ? 'Hoàn tác' : 'Xong'}
+            </button>
+            <button class="btn-sm btn-danger" onclick="removeBranch('${b.id}')">×</button>
+          </div>
+        </li>
+      `).join('');
+
+      // Render SVG
+      renderTreeSVG(tree);
+    }
+
+    // --- MODAL ---
+    function openModal() {
+      const today = getTodayStr();
+      document.getElementById('newTreeName').value = '';
+      document.getElementById('newTreeStart').value = today;
+      document.getElementById('newTreeEnd').value = addDaysStr(today, 30);
+      document.getElementById('newTreeModal').classList.add('active');
+    }
+
+    function closeModal() {
+      document.getElementById('newTreeModal').classList.remove('active');
+    }
+
+    function createTreeFromModal() {
+      const name = document.getElementById('newTreeName').value;
+      const start = document.getElementById('newTreeStart').value;
+      const end = document.getElementById('newTreeEnd').value;
+      if (!name.trim()) return alert('Hãy nhập tên mục tiêu!');
+      createTree(name, start, end);
+      closeModal();
+    }
+
+    // Init
+    loadState();
+    render();
+  </script>
+</body>
+</html>
