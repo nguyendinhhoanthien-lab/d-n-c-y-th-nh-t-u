@@ -1,4 +1,4 @@
-// --- NHÁNH ĐỒ HỌA 4: ĐIỀU PHỐI CAMERA, GIÓ DỊU DÀNG PHI TUẦN HOÀN, CÁ KOI, MÂY & THẢO NGUYÊN ---
+// --- NHÁNH ĐỒ HỌA 4: CAMERA TẦM XA (1 CÂY = 500 NGƯỜI), BAY GÓC NHÌN & LẶN LÒNG HỒ ---
 
 import {
   buildSkyDome,
@@ -19,9 +19,40 @@ import { initMeadowLife, animateMeadowLife } from './meadow-life.js';
 import { playWaterSplash, updateWindAudio } from '../audio/sound-engine.js';
 
 let scene, camera, renderer, controls, treeGroup;
-let fireflies, fallingPetals;
+let fireflies, fallingPetals, underwaterMotes;
 let is3DInitialized = false;
 let lastFrameTime = performance.now();
+
+// Hiệu ứng bay camera mượt mà giữa 3 tầng quan sát (Toàn cảnh / Cành Nhánh / Rễ Thành Tựu)
+let cameraTransition = null;
+
+const CAMERA_PRESETS = {
+  overview: {
+    pos: new THREE.Vector3(0, 22, 82),
+    target: new THREE.Vector3(0, 11, 0)
+  },
+  canopy: {
+    pos: new THREE.Vector3(16, 20, 32),
+    target: new THREE.Vector3(0, 16, 0)
+  },
+  roots: {
+    pos: new THREE.Vector3(8, -14, 34),
+    target: new THREE.Vector3(0, -16, 0)
+  }
+};
+
+export function focusCameraView(presetName) {
+  const preset = CAMERA_PRESETS[presetName];
+  if (!preset || !camera || !controls) return;
+  cameraTransition = {
+    startPos: camera.position.clone(),
+    endPos: preset.pos.clone(),
+    startTarget: controls.target.clone(),
+    endTarget: preset.target.clone(),
+    progress: 0,
+    duration: 1.15
+  };
+}
 
 function sampleOrganicBreeze(t) {
   const wave1 = Math.sin(t * 0.23);
@@ -38,12 +69,12 @@ export function init3DScene() {
   if (!container) return;
 
   scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0xbae6fd, 0.0075);
+  scene.fog = new THREE.FogExp2(0xbae6fd, 0.0022);
 
   const width = container.clientWidth || 800;
   const height = container.clientHeight || 600;
-  camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 1000);
-  camera.position.set(0, 6.2, 28);
+  camera = new THREE.PerspectiveCamera(44, width / height, 0.2, 1600);
+  camera.position.copy(CAMERA_PRESETS.overview.pos);
 
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setSize(width, height);
@@ -58,9 +89,14 @@ export function init3DScene() {
   controls = new THREE.OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.05;
-  controls.minDistance = 6;
-  controls.maxDistance = 56;
-  controls.target.set(0, 1.8, 0);
+  controls.minDistance = 3.0;
+  controls.maxDistance = 240;
+  controls.target.copy(CAMERA_PRESETS.overview.target);
+
+  // Hủy bay tự động ngay nếu người dùng chủ động xoay/zoom chuột
+  controls.addEventListener('start', () => {
+    cameraTransition = null;
+  });
 
   buildSkyDome(scene);
   setupCelestialBodies(scene);
@@ -71,7 +107,7 @@ export function init3DScene() {
   initKoiSchool(scene, (intensity) => playWaterSplash(intensity));
 
   treeGroup = new THREE.Group();
-  treeGroup.position.y = 0.22;
+  treeGroup.position.y = 1.05; // Đặt bệ rễ đại thụ ngay trên mặt đảo thảo nguyên 25.5m
   scene.add(treeGroup);
 
   createParticles();
@@ -92,35 +128,53 @@ export function init3DScene() {
 }
 
 function createParticles() {
-  const ffCount = 120;
+  // Đom đóm ban đêm bay quanh đảo 26m & tán đại thụ cao 25m
+  const ffCount = 180;
   const fPos = new Float32Array(ffCount * 3);
   for (let i = 0; i < ffCount * 3; i += 3) {
-    fPos[i] = (Math.random() - 0.5) * 24;
-    fPos[i + 1] = 0.35 + Math.random() * 10;
-    fPos[i + 2] = (Math.random() - 0.5) * 24;
+    fPos[i] = (Math.random() - 0.5) * 56;
+    fPos[i + 1] = 1.5 + Math.random() * 26;
+    fPos[i + 2] = (Math.random() - 0.5) * 56;
   }
   const fGeo = new THREE.BufferGeometry();
   fGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
   fireflies = new THREE.Points(
     fGeo,
-    new THREE.PointsMaterial({ color: 0xfef08a, size: 0.22, transparent: true, opacity: 0.92 })
+    new THREE.PointsMaterial({ color: 0xfef08a, size: 0.42, transparent: true, opacity: 0.92 })
   );
   scene.add(fireflies);
 
-  const petalCount = 120;
+  // Cánh hoa Tử Đằng rơi từ tán rộng 45m xuống mặt cỏ
+  const petalCount = 240;
   const pPos = new Float32Array(petalCount * 3);
   for (let i = 0; i < petalCount * 3; i += 3) {
-    pPos[i] = (Math.random() - 0.5) * 10;
-    pPos[i + 1] = 0.4 + Math.random() * 8;
-    pPos[i + 2] = (Math.random() - 0.5) * 10;
+    pPos[i] = (Math.random() - 0.5) * 42;
+    pPos[i + 1] = 1.4 + Math.random() * 22;
+    pPos[i + 2] = (Math.random() - 0.5) * 42;
   }
   const pGeo = new THREE.BufferGeometry();
   pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
   fallingPetals = new THREE.Points(
     pGeo,
-    new THREE.PointsMaterial({ color: 0xf0abfc, size: 0.14, transparent: true, opacity: 0.85 })
+    new THREE.PointsMaterial({ color: 0xf0abfc, size: 0.28, transparent: true, opacity: 0.85 })
   );
   scene.add(fallingPetals);
+
+  // Bọt sáng linh khí dưới lòng hồ sâu (tạo chiều sâu khi lặn ngắm Rễ Thành Tựu)
+  const moteCount = 160;
+  const mPos = new Float32Array(moteCount * 3);
+  for (let i = 0; i < moteCount * 3; i += 3) {
+    mPos[i] = (Math.random() - 0.5) * 48;
+    mPos[i + 1] = -2 - Math.random() * 36;
+    mPos[i + 2] = (Math.random() - 0.5) * 48;
+  }
+  const mGeo = new THREE.BufferGeometry();
+  mGeo.setAttribute('position', new THREE.BufferAttribute(mPos, 3));
+  underwaterMotes = new THREE.Points(
+    mGeo,
+    new THREE.PointsMaterial({ color: 0x38bdf8, size: 0.32, transparent: true, opacity: 0.55 })
+  );
+  scene.add(underwaterMotes);
 }
 
 export function update3DTree(tree) {
@@ -140,6 +194,27 @@ function animate3D() {
   const time = now * 0.0012;
 
   const isNight = fireflies ? fireflies.visible : false;
+
+  // Nội suy chuyển động bay camera mượt mà khi bấm nút preset
+  if (cameraTransition && camera && controls) {
+    cameraTransition.progress += dt / cameraTransition.duration;
+    const t = Math.min(1, cameraTransition.progress);
+    const ease = 1 - Math.pow(1 - t, 3); // Cubic ease-out
+    camera.position.lerpVectors(cameraTransition.startPos, cameraTransition.endPos, ease);
+    controls.target.lerpVectors(cameraTransition.startTarget, cameraTransition.endTarget, ease);
+    if (t >= 1) cameraTransition = null;
+  }
+
+  // Hiệu ứng ánh sáng & sương mù xanh thẳm tự động khi camera lặn xuống dưới mặt nước (y < 0)
+  if (scene && camera) {
+    if (camera.position.y < -0.2) {
+      scene.fog.color.setHex(0x082f49);
+      scene.fog.density = 0.0085;
+    } else {
+      scene.fog.color.setHex(isNight ? 0x090d16 : 0xbae6fd);
+      scene.fog.density = 0.0022;
+    }
+  }
 
   const breezeFactor = sampleOrganicBreeze(time);
   const baseWind = isNight ? 0.012 : 0.022;
@@ -167,7 +242,7 @@ function animate3D() {
     fireflies.rotation.y = time * 0.08;
     const fPos = fireflies.geometry.attributes.position.array;
     for (let i = 1; i < fPos.length; i += 3) {
-      fPos[i] += Math.sin(time * 2 + i) * 0.006;
+      fPos[i] += Math.sin(time * 2 + i) * 0.012;
     }
     fireflies.geometry.attributes.position.needsUpdate = true;
   }
@@ -175,11 +250,15 @@ function animate3D() {
   if (fallingPetals) {
     const pos = fallingPetals.geometry.attributes.position.array;
     for (let i = 0; i < pos.length; i += 3) {
-      pos[i + 1] -= 0.014;
-      pos[i] += Math.sin(time * 0.9 + i) * (0.004 + breezeFactor * 0.008);
-      if (pos[i + 1] < 0.26) pos[i + 1] = 5.2 + Math.random() * 2.5;
+      pos[i + 1] -= 0.032;
+      pos[i] += Math.sin(time * 0.9 + i) * (0.012 + breezeFactor * 0.02);
+      if (pos[i + 1] < 1.15) pos[i + 1] = 18.0 + Math.random() * 8.0;
     }
     fallingPetals.geometry.attributes.position.needsUpdate = true;
+  }
+
+  if (underwaterMotes) {
+    underwaterMotes.rotation.y = -time * 0.04;
   }
 
   if (controls) controls.update();
