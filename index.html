@@ -3,137 +3,118 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cây Tử Đằng 3D - Hồ Tĩnh & Chu Kỳ Thời Gian</title>
-  <link rel="stylesheet" href="style.css" />
+  <title>Cây Tử Đằng 3D — Vườn Mục Tiêu & Quá Trình</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <!-- Thư viện Three.js & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 </head>
 <body>
+  <div class="app-layout">
+    <!-- KHU VỰC SÂN KHẤU 3D BÊN TRÁI -->
+    <main class="canvas-container">
+      <div id="tree3dContainer" class="tree-3d-viewport"></div>
 
-  <!-- HEADER -->
-  <header>
-    <div class="logo">🪻 Cây Tử Đằng 3D</div>
-    <div class="tree-selector">
-      <select id="treeSelect"></select>
-      <button class="primary">+ Trồng Cây Mới</button>
-    </div>
-    <div class="streak-badge" title="Duy trì nhập quá trình hoặc hoàn thành nhánh mỗi ngày để giữ chuỗi!">
-      <span class="streak-fire">🔥</span>
-      <span>Chuỗi: <strong id="streakCount">0</strong> ngày</span>
-    </div>
-  </header>
-
-  <!-- MAIN WORKSPACE -->
-  <main>
-    <div class="canvas-container">
-      <!-- BẢNG THÔNG TIN GỌN Ở GÓC TRÊN TRÁI -->
-      <div class="goal-overlay-compact">
-        <h2 id="goalTitle">Mục tiêu của bạn</h2>
-        <div class="goal-meta">
-          <span id="goalDates">📅 --</span>
-          <span id="goalCountdown">⏳ --</span>
-          <div class="stat-pill"><span>🌱 Rễ: <strong id="rootCountDisplay">0</strong></span></div>
-<button id="editLifeGoalBtn" class="stat-pill" style="cursor:pointer; border-color:rgba(251,191,36,0.5); color:#fde68a;" title="Đặt mục tiêu lớn nhất cả cuộc đời">💎 Mục tiêu đời</button>
+      <!-- Thẻ thông tin Mục tiêu đang chọn -->
+      <div class="hud-card top-left">
+        <div class="hud-header">
+          <span class="hud-badge">🪻 CÂY MỤC TIÊU</span>
+          <select id="treeSelector" class="tree-select"></select>
+        </div>
+        <h1 id="activeTreeTitle" class="hud-title">Mục tiêu của bạn</h1>
+        <div class="hud-meta">
+          <span id="activeTreeDeadline">📅 Chưa đặt hạn</span>
+          <span id="activeTreeCountdown">⏳ Đang tính...</span>
         </div>
       </div>
 
-      <!-- ĐỒNG HỒ MINI THỜI GIAN THỰC, NGÀY/ĐÊM & NÚT LOA ÂM THANH -->
-      <div class="mini-clock-widget" title="Tự động đồng bộ Mặt Trời & Mặt Trăng theo giờ thực tế">
-        <span id="cycleIcon">☀️</span>
-        <span id="realTimeClock">12:00</span>
-        <button class="btn-cycle-toggle" title="Chuyển thử Ngày / Đêm">🌓</button>
-        <button class="btn-cycle-toggle" id="btnSoundToggle" title="Bật / Tắt âm thanh thiên nhiên">🔇</button>
+      <!-- Thanh chỉ số Rễ, Mục tiêu cả đời, Nhánh & Đồng hồ Ngày/Đêm -->
+      <div class="hud-card top-right">
+        <div class="stat-pill"><span>🌱 Rễ: <strong id="rootCountDisplay">0</strong></span></div>
+        <button id="editLifeGoalBtn" class="stat-pill" style="cursor:pointer; border-color:rgba(251,191,36,0.55); color:#fde68a;" title="Đặt mục tiêu lớn nhất cả cuộc đời khắc trên Rễ Cọc">💎 Mục tiêu đời</button>
+        <div class="stat-pill"><span>🌸 Nhánh: <strong id="branchCountDisplay">0/0</strong></span></div>
+        <button id="toggleCycleBtn" class="stat-pill cycle-btn" title="Chuyển nhanh Ngày / Đêm">
+          <span id="cycleIcon">☀️</span> <span id="realTimeClock">12:00</span>
+        </button>
       </div>
 
-      <!-- THANH TIẾN ĐỘ CỘT DỌC BÊN MÉP TRÁI -->
-      <div class="vertical-progress-container" title="Tiến độ hoàn thành mục tiêu">
-        <span class="vp-percent" id="progressText">0%</span>
-        <div class="vp-track">
-          <div class="vp-fill" id="progressBar"></div>
+      <!-- Thanh tiến độ dọc bên trái -->
+      <div class="progress-vertical-wrap">
+        <div class="progress-percent" id="progressPercentText">0%</div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progressFillBar" style="height: 0%"></div>
         </div>
-        <span class="vp-label">TIẾN ĐỘ</span>
+        <div class="progress-label">TIẾN ĐỘ</div>
       </div>
 
-      <div class="ground-label">🖱️ Kéo chuột xoay 360° • Cuộn để Zoom ngắm rễ dưới hồ</div>
-      <div id="tree3dContainer" style="width: 100%; height: 100%; cursor: grab;"></div>
-    </div>
+      <!-- Hướng dẫn thao tác góc dưới -->
+      <div class="hud-card bottom-left hint-pill">
+        🖱️ Kéo chuột xoay 360° • Cuộn để Zoom ngắm Rễ Cọc cả đời dưới hồ
+      </div>
+    </main>
 
-    <!-- SIDEBAR CONTROLS -->
+    <!-- BẢNG ĐIỀU KHIỂN QUẢN LÝ BÊN PHẢI -->
     <aside class="sidebar">
-      <div class="card">
-        <h3>
-          <span>🪱 Quá trình (Nuôi rễ bám sâu)</span>
-          <span style="font-size: 0.78rem; color: #fbbf24;" id="rootCountBadge">0 lần</span>
-        </h3>
-        <div class="input-row">
-          <input type="text" id="rootInput" placeholder="VD: Học từ vựng 30 phút..." />
-          <button class="primary">+ Rễ</button>
-        </div>
-        <ul class="item-list" id="rootList"></ul>
+      <div class="sidebar-header">
+        <h2>Quản lý Cây & Tiến trình</h2>
+        <button id="openNewTreeModalBtn" class="btn-primary btn-sm">+ Cây mới</button>
       </div>
 
-      <div class="card">
-        <h3>
-          <span>🪻 Các nhánh hoa (Việc cần làm)</span>
-          <span style="font-size: 0.78rem; color: #d8b4fe;" id="branchCountBadge">0/0</span>
-        </h3>
-        <div class="input-row">
-          <input type="text" id="branchInput" placeholder="VD: Thi thử đạt 6.5..." />
-          <button class="primary">+ Nhánh</button>
+      <!-- Phần 1: Quá trình (Rễ cây) -->
+      <section class="panel-section">
+        <div class="section-title">
+          <h3>🌱 Quá trình & Nền tảng (Nhánh Rễ)</h3>
+          <span class="sub-hint">Bồi đắp nền tảng nuôi Rễ Cọc cả đời</span>
         </div>
-        <ul class="item-list" id="branchList"></ul>
-      </div>
+        <form id="addRootForm" class="inline-form">
+          <input type="text" id="rootInput" placeholder="VD: Học 2 tiếng mỗi tối..." required />
+          <input type="date" id="rootDateInput" />
+          <button type="submit" class="btn-secondary">+</button>
+        </form>
+        <ul id="rootList" class="item-list"></ul>
+      </section>
 
-      <div class="card">
-        <h3>⚙️ Cài đặt thời gian mục tiêu</h3>
-        <div class="form-group" style="margin-bottom: 8px;">
-          <label>Hạn chót (Deadline):</label>
-          <input type="date" id="editDeadline" />
+      <!-- Phần 2: Mục tiêu nhánh (Hoa tử đằng) -->
+      <section class="panel-section">
+        <div class="section-title">
+          <h3>🪻 Các nhánh mục tiêu (Hoa)</h3>
+          <span class="sub-hint">Hoàn thành để nở hoa tím</span>
         </div>
-        <button class="btn-sm btn-danger" style="width: 100%;">🗑️ Xóa cây hiện tại</button>
-      </div>
+        <form id="addBranchForm" class="inline-form">
+          <input type="text" id="branchInput" placeholder="VD: Thi đạt chứng chỉ..." required />
+          <button type="submit" class="btn-secondary">+</button>
+        </form>
+        <ul id="branchList" class="item-list"></ul>
+      </section>
+
+      <!-- Phần 3: Lịch sử hoạt động & Xóa cây -->
+      <section class="panel-section">
+        <div class="section-title">
+          <h3>📜 Nhật ký & Tùy chọn</h3>
+          <button id="deleteTreeBtn" class="btn-danger-text">Xóa cây này</button>
+        </div>
+        <ul id="logList" class="log-list"></ul>
+      </section>
     </aside>
-  </main>
+  </div>
 
-  <!-- COMMAND TERMINAL -->
-  <footer class="command-bar">
-    <div class="cmd-log" id="cmdLog">Hệ thống 3D sẵn sàng. Gõ /help để xem danh sách lệnh nhanh!</div>
-    <div class="cmd-input-wrap">
-      <span class="cmd-prompt">TửĐằng3D &gt;</span>
-      <input type="text" id="cmdInput" placeholder="Nhập lệnh... VD: /re Đọc 20 trang sách  hoặc  /nhanh Hoàn thành bài tập 1" />
-      <button class="primary">Gửi lệnh</button>
-    </div>
-    <div class="cmd-hints">
-      Lệnh nhanh: <code>/cay Tên | Số_ngày</code> • <code>/re Nội dung quá trình</code> • <code>/nhanh Tên việc</code> • <code>/xong Tên việc</code> • <code>/help</code>
-    </div>
-  </footer>
-
-  <!-- NEW TREE MODAL -->
-  <div class="modal-backdrop" id="newTreeModal">
-    <div class="modal">
-      <h3>🪻 Trồng Cây Tử Đằng Mục Tiêu Mới</h3>
-      <div class="form-group">
-        <label>Tên mục tiêu (Cây):</label>
-        <input type="text" id="newTreeName" placeholder="VD: Chinh phục IELTS 7.5" />
-      </div>
-      <div class="form-group">
-        <label>Ngày bắt đầu:</label>
-        <input type="date" id="newTreeStart" />
-      </div>
-      <div class="form-group">
-        <label>Hạn chót hoàn thành:</label>
-        <input type="date" id="newTreeEnd" />
-      </div>
-      <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px;">
-        <button>Hủy</button>
-        <button class="primary">Bắt đầu trồng</button>
-      </div>
+  <!-- MODAL TẠO CÂY MỚI -->
+  <div id="newTreeModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3>🌱 Gieo hạt Cây Tử Đằng mới</h3>
+      <form id="createTreeForm">
+        <label>Tên mục tiêu lớn của cây:</label>
+        <input type="text" id="newTreeTitle" placeholder="VD: Chinh phục Lập trình Web" required />
+        <label>Hạn hoàn thành dự kiến:</label>
+        <input type="date" id="newTreeDeadline" />
+        <div class="modal-actions">
+          <button type="button" id="closeModalBtn" class="btn-ghost">Hủy</button>
+          <button type="submit" class="btn-primary">Gieo mầm</button>
+        </div>
+      </form>
     </div>
   </div>
 
-  <!-- Thư viện 3D Three.js & OrbitControls -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-
-  <!-- Nhánh tổng duy nhất khởi chạy toàn bộ hệ thống -->
-  <script type="module" src="./js/main.js"></script>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>
