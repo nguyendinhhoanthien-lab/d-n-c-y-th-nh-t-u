@@ -17,13 +17,14 @@ import { initKoiSchool, animateKoiSchool } from './koi-fish.js';
 import { initLayeredClouds, animateClouds } from './weather-clouds.js';
 import { initMeadowLife, animateMeadowLife } from './meadow-life.js';
 import { playWaterSplash, updateWindAudio } from '../audio/sound-engine.js';
+import { getTimeScaleMultiplier } from '../core/admin-mode.js';
 
 let scene, camera, renderer, controls, treeGroup;
 let fireflies, fallingPetals, underwaterMotes;
 let is3DInitialized = false;
 let lastFrameTime = performance.now();
+let simClock = 0;
 
-// Hiệu ứng bay camera mượt mà giữa 3 tầng quan sát (Toàn cảnh / Cành Nhánh / Rễ Thành Tựu)
 let cameraTransition = null;
 
 const CAMERA_PRESETS = {
@@ -93,7 +94,6 @@ export function init3DScene() {
   controls.maxDistance = 240;
   controls.target.copy(CAMERA_PRESETS.overview.target);
 
-  // Hủy bay tự động ngay nếu người dùng chủ động xoay/zoom chuột
   controls.addEventListener('start', () => {
     cameraTransition = null;
   });
@@ -107,7 +107,7 @@ export function init3DScene() {
   initKoiSchool(scene, (intensity) => playWaterSplash(intensity));
 
   treeGroup = new THREE.Group();
-  treeGroup.position.y = 1.05; // Đặt bệ rễ đại thụ ngay trên mặt đảo thảo nguyên 25.5m
+  treeGroup.position.y = 1.05;
   scene.add(treeGroup);
 
   createParticles();
@@ -128,7 +128,6 @@ export function init3DScene() {
 }
 
 function createParticles() {
-  // Đom đóm ban đêm bay quanh đảo 26m & tán đại thụ cao 25m
   const ffCount = 180;
   const fPos = new Float32Array(ffCount * 3);
   for (let i = 0; i < ffCount * 3; i += 3) {
@@ -144,7 +143,6 @@ function createParticles() {
   );
   scene.add(fireflies);
 
-  // Cánh hoa Tử Đằng rơi từ tán rộng 45m xuống mặt cỏ
   const petalCount = 240;
   const pPos = new Float32Array(petalCount * 3);
   for (let i = 0; i < petalCount * 3; i += 3) {
@@ -160,7 +158,6 @@ function createParticles() {
   );
   scene.add(fallingPetals);
 
-  // Bọt sáng linh khí dưới lòng hồ sâu (tạo chiều sâu khi lặn ngắm Rễ Thành Tựu)
   const moteCount = 160;
   const mPos = new Float32Array(moteCount * 3);
   for (let i = 0; i < moteCount * 3; i += 3) {
@@ -189,23 +186,25 @@ export function toggleDayNightPreview() {
 function animate3D() {
   requestAnimationFrame(animate3D);
   const now = performance.now();
-  const dt = Math.min(0.05, (now - lastFrameTime) * 0.001);
+  const rawDt = Math.min(0.05, (now - lastFrameTime) * 0.001);
   lastFrameTime = now;
-  const time = now * 0.0012;
+
+  const speedMult = getTimeScaleMultiplier();
+  const dt = rawDt * speedMult;
+  simClock += dt * 1.2;
+  const time = simClock;
 
   const isNight = fireflies ? fireflies.visible : false;
 
-  // Nội suy chuyển động bay camera mượt mà khi bấm nút preset
   if (cameraTransition && camera && controls) {
-    cameraTransition.progress += dt / cameraTransition.duration;
+    cameraTransition.progress += rawDt / cameraTransition.duration;
     const t = Math.min(1, cameraTransition.progress);
-    const ease = 1 - Math.pow(1 - t, 3); // Cubic ease-out
+    const ease = 1 - Math.pow(1 - t, 3);
     camera.position.lerpVectors(cameraTransition.startPos, cameraTransition.endPos, ease);
     controls.target.lerpVectors(cameraTransition.startTarget, cameraTransition.endTarget, ease);
     if (t >= 1) cameraTransition = null;
   }
 
-  // Hiệu ứng ánh sáng & sương mù xanh thẳm tự động khi camera lặn xuống dưới mặt nước (y < 0)
   if (scene && camera) {
     if (camera.position.y < -0.2) {
       scene.fog.color.setHex(0x082f49);
@@ -242,7 +241,7 @@ function animate3D() {
     fireflies.rotation.y = time * 0.08;
     const fPos = fireflies.geometry.attributes.position.array;
     for (let i = 1; i < fPos.length; i += 3) {
-      fPos[i] += Math.sin(time * 2 + i) * 0.012;
+      fPos[i] += Math.sin(time * 2 + i) * 0.012 * speedMult;
     }
     fireflies.geometry.attributes.position.needsUpdate = true;
   }
@@ -250,7 +249,7 @@ function animate3D() {
   if (fallingPetals) {
     const pos = fallingPetals.geometry.attributes.position.array;
     for (let i = 0; i < pos.length; i += 3) {
-      pos[i + 1] -= 0.032;
+      pos[i + 1] -= 0.032 * speedMult;
       pos[i] += Math.sin(time * 0.9 + i) * (0.012 + breezeFactor * 0.02);
       if (pos[i + 1] < 1.15) pos[i + 1] = 18.0 + Math.random() * 8.0;
     }
