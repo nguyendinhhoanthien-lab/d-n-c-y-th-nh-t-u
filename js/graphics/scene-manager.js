@@ -1,4 +1,4 @@
-// --- NHÁNH ĐỒ HỌA 4: CAMERA ĐẠI THỤ 34M, 1.800 ĐOM ĐÓM PHẢN CHIẾU MẶT NƯỚC & ÁNH SÁNG SINH HỌC ---
+// --- NHÁNH ĐỒ HỌA 4: CAMERA ĐẠI THỤ 34M, RAYCASTING CHẠM NHÁNH & RỪNG ĐẢO VỆ TINH ---
 
 import {
   buildSkyDome,
@@ -11,14 +11,22 @@ import {
 import {
   buildWisteriaTree,
   setTreeDayNightLighting,
+  interactiveNodes,
   flowerClusters,
   leafClusters
 } from './tree-builder.js';
+import {
+  rebuildSatelliteForest,
+  animateSatelliteForest,
+  satelliteClickTargets
+} from './satellite-forest.js';
 import { initKoiSchool, animateKoiSchool } from './koi-fish.js';
 import { initLayeredClouds, animateClouds } from './weather-clouds.js';
 import { initMeadowLife, animateMeadowLife } from './meadow-life.js';
-import { playWaterSplash, updateWindAudio } from '../audio/sound-engine.js';
+import { playWaterSplash, playBellChime, updateWindAudio } from '../audio/sound-engine.js';
 import { getTimeScaleMultiplier } from '../core/admin-mode.js';
+import { getActiveTree, switchTree } from '../core/state.js';
+import { showNodeInspector, hideNodeInspector } from '../ui/inspector-card.js';
 
 let scene, camera, renderer, controls, treeGroup;
 let fireflies, fireflyReflections, fallingPetals, underwaterMotes;
@@ -28,6 +36,8 @@ let lastFrameTime = performance.now();
 let simClock = 0;
 
 let cameraTransition = null;
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
 
 const CAMERA_PRESETS = {
   overview: {
@@ -57,6 +67,22 @@ export function focusCameraView(presetName) {
   };
 }
 
+function focusOnWorldPoint(worldTarget) {
+  if (!camera || !controls || !worldTarget) return;
+  const offset = camera.position.clone().sub(controls.target);
+  const clampedDist = Math.min(46, Math.max(18, offset.length()));
+  offset.normalize().multiplyScalar(clampedDist);
+
+  cameraTransition = {
+    startPos: camera.position.clone(),
+    endPos: worldTarget.clone().add(offset),
+    startTarget: controls.target.clone(),
+    endTarget: worldTarget.clone(),
+    progress: 0,
+    duration: 0.85
+  };
+}
+
 function sampleOrganicBreeze(t) {
   const wave1 = Math.sin(t * 0.23);
   const wave2 = Math.sin(t * 0.57 + 1.3);
@@ -78,6 +104,70 @@ function createSoftGlowSpriteTexture() {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(canvas);
+}
+
+function bindTreeRaycasting(domElement) {
+  let downX = 0;
+  let downY = 0;
+
+  domElement.addEventListener('pointerdown', (e) => {
+    downX = e.clientX;
+    downY = e.clientY;
+  });
+
+  domElement.addEventListener('pointermove', (e) => {
+    if (!camera) return;
+    const rect = domElement.getBoundingClientRect();
+    pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointerNDC, camera);
+    const allTargets = [...interactiveNodes, ...satelliteClickTargets];
+    const hits = raycaster.intersectObjects(allTargets, false);
+    domElement.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
+  });
+
+  domElement.addEventListener('pointerup', (e) => {
+    const moveDist = Math.hypot(e.clientX - downX, e.clientY - downY);
+    if (moveDist > 6 || !camera) return;
+
+    const rect = domElement.getBoundingClientRect();
+    pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+    raycaster.setFromCamera(pointerNDC, camera);
+
+    // 1. Ưu tiên kiểm tra click vào đảo vệ tinh để chuyển cây mục tiêu
+    const satHits = raycaster.intersectObjects(satelliteClickTargets, false);
+    if (satHits.length > 0) {
+      const satId = satHits[0].object.userData?.satelliteTreeId;
+      if (satId) {
+        playBellChime(540);
+        hideNodeInspector();
+        switchTree(satId);
+        focusCameraView('overview');
+        return;
+      }
+    }
+
+    // 2. Kiểm tra click vào các bộ phận trên Đại Thụ chính
+    const hits = raycaster.intersectObjects(interactiveNodes, false);
+    if (hits.length > 0) {
+      const hitObj = hits[0].object;
+      const meta = hitObj.userData?.nodeMeta;
+      if (meta) {
+        playBellChime(680);
+        const worldFocus = meta.focusPoint.clone().add(treeGroup.position);
+        focusOnWorldPoint(worldFocus);
+        showNodeInspector(meta, () => {
+          const activeTree = getActiveTree();
+          if (activeTree) update3DTree(activeTree);
+          window.dispatchEvent(new CustomEvent('wisteria:tree-updated'));
+        });
+      }
+    } else {
+      hideNodeInspector();
+    }
+  });
 }
 
 export function init3DScene() {
@@ -114,11 +204,12 @@ export function init3DScene() {
     cameraTransition = null;
   });
 
+  bindTreeRaycasting(renderer.domElement);
+
   buildSkyDome(scene);
   setupCelestialBodies(scene);
   buildNaturalEnvironment(scene);
 
-  // Hệ thống ánh sáng tỏa ra từ Đại Thụ soi sáng đảo, mặt nước & vùng xung quanh
   treeCanopyLight = new THREE.PointLight(0xd946ef, 0.6, 95, 1.5);
   treeCanopyLight.position.set(0, 24, 0);
   scene.add(treeCanopyLight);
@@ -127,7 +218,6 @@ export function init3DScene() {
   treeTrunkLight.position.set(0, 6.5, 0);
   scene.add(treeTrunkLight);
 
-  // Ánh sáng phản chiếu từ mặt hồ hắt ngược lên các phần tán và thân cây
   waterReflectionLight = new THREE.PointLight(0x38bdf8, 0.45, 90, 1.5);
   waterReflectionLight.position.set(0, 0.8, 22);
   scene.add(waterReflectionLight);
@@ -160,28 +250,24 @@ export function init3DScene() {
 function createParticles() {
   const glowTex = createSoftGlowSpriteTexture();
 
-  // 1. Mật độ đom đóm tăng gấp 10 lần (1.800 con) & phân tán rộng khắp đảo, tán cây và mặt hồ
   const ffCount = 1800;
   const fPos = new Float32Array(ffCount * 3);
-  const rPos = new Float32Array(ffCount * 3); // Bóng phản chiếu dưới mặt nước
+  const rPos = new Float32Array(ffCount * 3);
 
   for (let i = 0; i < ffCount; i++) {
     const idx = i * 3;
     const angle = Math.random() * Math.PI * 2;
-    // Phân tán rộng từ tâm cây (2m) ra tới tận mặt hồ (88m)
     const dist = 2.0 + Math.pow(Math.random(), 0.72) * 86.0;
     const x = Math.cos(angle) * dist;
     const z = Math.sin(angle) * dist;
-    // Tập trung nhiều đom đóm bay thấp sát mặt nước & quanh tán cây
     const y = (i % 3 === 0)
-      ? (0.25 + Math.random() * 4.5)   // Nhóm bay lướt sát mặt hồ tạo phản chiếu lung linh
-      : (1.5 + Math.random() * 34.0);  // Nhóm bay quanh tán đại thụ 34m
+      ? (0.25 + Math.random() * 4.5)
+      : (1.5 + Math.random() * 34.0);
 
     fPos[idx] = x;
     fPos[idx + 1] = y;
     fPos[idx + 2] = z;
 
-    // Bóng phản chiếu đối xứng qua mặt nước y = 0 (chỉ hiện rõ khi đom đóm ở trên mặt hồ & gần mặt nước)
     const isOverWater = dist > 25.5 && y < 6.0;
     rPos[idx] = x;
     rPos[idx + 1] = isOverWater ? -y * 0.45 : -9999;
@@ -204,7 +290,6 @@ function createParticles() {
   );
   scene.add(fireflies);
 
-  // Lớp phản chiếu đom đóm lấp lánh trên mặt hồ ban đêm
   const rGeo = new THREE.BufferGeometry();
   rGeo.setAttribute('position', new THREE.BufferAttribute(rPos, 3));
   fireflyReflections = new THREE.Points(
@@ -221,7 +306,6 @@ function createParticles() {
   );
   scene.add(fireflyReflections);
 
-  // 2. Cánh hoa Tử Đằng rơi từ vòm tán rộng 68m
   const petalCount = 360;
   const pPos = new Float32Array(petalCount * 3);
   for (let i = 0; i < petalCount * 3; i += 3) {
@@ -237,7 +321,6 @@ function createParticles() {
   );
   scene.add(fallingPetals);
 
-  // 3. Hạt linh khí dưới lòng hồ sâu
   const moteCount = 220;
   const mPos = new Float32Array(moteCount * 3);
   for (let i = 0; i < moteCount * 3; i += 3) {
@@ -258,6 +341,7 @@ export function update3DTree(tree) {
   if (!is3DInitialized) init3DScene();
   const isNight = fireflies ? fireflies.visible : false;
   buildWisteriaTree(treeGroup, tree, isNight);
+  rebuildSatelliteForest(scene, isNight);
 }
 
 export function toggleDayNightPreview() {
@@ -265,6 +349,7 @@ export function toggleDayNightPreview() {
   const isNight = fireflies ? fireflies.visible : false;
   if (fireflyReflections) fireflyReflections.visible = isNight;
   setTreeDayNightLighting(isNight);
+  rebuildSatelliteForest(scene, isNight);
 }
 
 function animate3D() {
@@ -282,18 +367,17 @@ function animate3D() {
   if (fireflyReflections) fireflyReflections.visible = isNight;
   setTreeDayNightLighting(isNight);
 
-  // Điều chỉnh cường độ ánh sáng sinh học của cây & phản chiếu mặt nước theo Ngày/Đêm
   if (treeCanopyLight && treeTrunkLight && waterReflectionLight) {
     if (isNight) {
       treeCanopyLight.intensity = 2.6 + Math.sin(time * 2.2) * 0.35;
       treeTrunkLight.intensity = 2.1 + Math.cos(time * 1.8) * 0.25;
       waterReflectionLight.intensity = 1.85 + Math.sin(time * 3.0) * 0.3;
-      waterReflectionLight.color.setHex(0xc084fc); // Ánh tím Tử Đằng phản chiếu mặt nước hắt ngược lên cây
+      waterReflectionLight.color.setHex(0xc084fc);
     } else {
       treeCanopyLight.intensity = 0.65;
       treeTrunkLight.intensity = 0.55;
       waterReflectionLight.intensity = 0.85;
-      waterReflectionLight.color.setHex(0x7dd3fc); // Ánh nắng mặt nước lấp lánh hắt lên tán & thân cây
+      waterReflectionLight.color.setHex(0x7dd3fc);
     }
   }
 
@@ -326,6 +410,7 @@ function animate3D() {
   animateClouds(dt, time, windStrength * 0.6);
   animateMeadowLife(scene, dt, time, isNight);
   animateKoiSchool(scene, dt, time);
+  animateSatelliteForest(time);
 
   flowerClusters.forEach(item => {
     const w = (item.swayWeight || 1.0) * windStrength;
@@ -338,7 +423,6 @@ function animate3D() {
     item.mesh.rotation.y = Math.cos(time * 1.4 + item.phase) * (windStrength * 0.8);
   });
 
-  // Cập nhật chuyển động & phản chiếu mặt nước của 1.800 đom đóm
   if (fireflies && fireflies.visible && fireflyReflections) {
     fireflies.rotation.y = time * 0.045;
     fireflyReflections.rotation.y = fireflies.rotation.y;
@@ -348,7 +432,6 @@ function animate3D() {
     for (let i = 0; i < fPos.length; i += 3) {
       fPos[i + 1] += Math.sin(time * 2.2 + i) * 0.012;
       const distSq = fPos[i] * fPos[i] + fPos[i + 2] * fPos[i + 2];
-      // Đom đóm bay gần mặt nước bên ngoài đảo (r > 25.5m, y < 6.5m) sẽ phản chiếu lung linh trên hồ
       if (distSq > 650 && fPos[i + 1] > 0.05 && fPos[i + 1] < 6.5) {
         rPos[i] = fPos[i];
         rPos[i + 1] = -fPos[i + 1] * 0.42;
