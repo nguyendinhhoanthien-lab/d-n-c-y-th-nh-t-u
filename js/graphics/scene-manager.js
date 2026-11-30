@@ -13,7 +13,7 @@ import {
   flowerClusters,
   leafClusters
 } from './tree-builder.js';
-import { initKoiSchool, animateKoiSchool } from './koi-fish.js?v=3';
+import { initKoiSchool, animateKoiSchool } from './koi-fish.js?v=4';
 import { initLayeredClouds, animateClouds } from './weather-clouds.js';
 import { initMeadowLife, animateMeadowLife } from './meadow-life.js';
 import { playWaterSplash, updateWindAudio } from '../audio/sound-engine.js';
