@@ -17,7 +17,6 @@ export function setLifeGoalText(newText) {
   return getLifeGoalText();
 }
 
-// Dựng ống hữu cơ thuôn nhọn tự nhiên từ gốc to -> ngọn nhỏ (Tapered Tube Geometry)
 function createTaperedTubeMesh(curve, radiusStart, radiusEnd, tubularSegments, radialSegments, material, power = 0.72) {
   const geo = new THREE.TubeGeometry(curve, tubularSegments, 1, radialSegments, false);
   const pos = geo.attributes.position;
@@ -44,7 +43,6 @@ function createTaperedTubeMesh(curve, radiusStart, radiusEnd, tubularSegments, r
   return new THREE.Mesh(geo, material);
 }
 
-// Biển khắc tên Mục tiêu lớn nhất cuộc đời đặt dưới lòng hồ cạnh Rễ Cọc
 function createLifeGoalPlaque(text) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
@@ -263,7 +261,6 @@ function buildAncientTrunk(treeGroup, rootCount, barkMat, vineBarkMat) {
 function createSproutBudAndLeaf(isDone) {
   const sproutGroup = new THREE.Group();
 
-  // Cặp lá kép lộc non xanh mướt
   const tenderLeafMat = new THREE.MeshStandardMaterial({
     color: isDone ? 0x65a30d : 0x84cc16,
     emissive: 0x3f6212,
@@ -285,10 +282,9 @@ function createSproutBudAndLeaf(isDone) {
     });
   }
 
-  // Nụ hoa hoặc chùm hoa mini buông rủ dưới nhánh con
   const budLen = isDone ? 0.85 : 0.42;
   const budGeo = new THREE.ConeGeometry(isDone ? 0.11 : 0.075, budLen, 7);
-  budGeo.rotateX(Math.PI); // Chúc mũi nhọn xuống dưới
+  budGeo.rotateX(Math.PI);
   const budMat = new THREE.MeshStandardMaterial({
     color: isDone ? 0xc084fc : 0xf472b6,
     emissive: isDone ? 0x9333ea : 0xdb2777,
@@ -312,13 +308,11 @@ function buildHierarchicalBranches(treeGroup, tree, trunkH, mainTrunkCurve, cano
   const branches = tree.branches || [];
   const totalBranches = branches.length;
 
-  // Các cành khung nền để cây cổ thụ luôn có vòm tán cân đối ngay cả khi mới có 1-2 mục tiêu
   const structuralCount = Math.max(6, totalBranches);
   const limbAnchors = [];
 
   for (let i = 0; i < structuralCount; i++) {
-    // Góc vàng kết hợp phân tầng độ cao (từ 0.78 đến 0.98 thân cây) để cành không xòe phẳng lì như nan quạt
-    const tierRatio = (i % 3) / 2; // 3 tầng cao thấp đan xen: thấp (0), trung (0.5), đỉnh (1.0)
+    const tierRatio = (i % 3) / 2;
     const trunkAttachT = 0.78 + tierRatio * 0.20;
     const origin = mainTrunkCurve.getPointAt(trunkAttachT);
 
@@ -352,19 +346,16 @@ function buildHierarchicalBranches(treeGroup, tree, trunkH, mainTrunkCurve, cano
     limbAnchors.push({ limbCurve, angle, reach, tipPt });
   }
 
-  // Gắn Mục tiêu (Cành Lớn) & Các Thành Tựu Trung Gian (Nhánh Con đâm chồi)
   branches.forEach((branch, idx) => {
     const anchor = limbAnchors[idx];
     if (!anchor) return;
     const { limbCurve, angle, reach, tipPt } = anchor;
 
-    // 1. Dựng các Nhánh Con (Milestones) mọc đâm chồi dọc theo thân Cành Lớn
     const milestones = branch.milestones || [];
     milestones.forEach((m, mIdx) => {
       const attachT = Math.min(0.86, 0.34 + (mIdx / Math.max(1, milestones.length)) * 0.5);
       const sproutOrigin = limbCurve.getPointAt(attachT);
 
-      // Nhánh con mọc so le sang hai bên cành lớn và hơi hướng lên đón nắng
       const sideSign = mIdx % 2 === 0 ? 1 : -1;
       const subAngle = angle + sideSign * (0.58 + (mIdx % 3) * 0.12);
       const subLen = 0.85 + Math.min(0.55, reach * 0.16);
@@ -385,19 +376,16 @@ function buildHierarchicalBranches(treeGroup, tree, trunkH, mainTrunkCurve, cano
       subMesh.castShadow = true;
       treeGroup.add(subMesh);
 
-      // Gắn chồi lộc non & nụ hoa ở đầu nhánh con
       const sproutHead = createSproutBudAndLeaf(m.done);
       sproutHead.position.copy(subTip);
       sproutHead.rotation.y = subAngle;
       treeGroup.add(sproutHead);
     });
 
-    // 2. Chùm hoa đại diện của Mục tiêu lớn ở đầu cành
     const heroCluster = createLushWisteriaRaceme(branch.done ? 2.45 : 1.45, 0.2, branch.done);
     heroCluster.position.copy(tipPt);
     treeGroup.add(heroCluster);
 
-    // Thẻ nhãn hiển thị tên mục tiêu & tiến độ nhánh con (VD: "Tên mục tiêu [2/3]")
     const mDone = milestones.filter(m => m.done).length;
     const progressSuffix = milestones.length > 0 ? ` (${mDone}/${milestones.length})` : '';
     const sprite = createCompactBranchTag(branch.text + progressSuffix, branch.done);
