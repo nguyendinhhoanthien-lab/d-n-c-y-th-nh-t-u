@@ -3,18 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cây Thành Tựu - Achievement Tree</title>
+  <title>Cây Tử Đằng Thành Tựu - Wisteria Achievement Tree</title>
   <style>
     :root {
-      --sky-top: #0f172a;
-      --sky-bottom: #1e293b;
-      --soil-top: #3e2723;
-      --soil-bottom: #1b0f0a;
-      --accent: #10b981;
-      --accent-hover: #059669;
+      --sky-top: #090d16;
+      --sky-mid: #161830;
+      --sky-bottom: #231934;
+      --soil-top: #261715;
+      --soil-bottom: #0f0807;
+      --accent: #c084fc;
+      --accent-hover: #a855f7;
+      --emerald: #10b981;
       --fire: #f97316;
-      --panel-bg: rgba(15, 23, 42, 0.85);
-      --border: rgba(255, 255, 255, 0.12);
+      --panel-bg: rgba(15, 17, 30, 0.85);
+      --border: rgba(216, 180, 254, 0.16);
       --text: #f8fafc;
       --muted: #94a3b8;
     }
@@ -41,7 +43,7 @@
       justify-content: space-between;
       align-items: center;
       padding: 12px 24px;
-      background: rgba(15, 23, 42, 0.95);
+      background: rgba(11, 13, 24, 0.96);
       border-bottom: 1px solid var(--border);
       z-index: 10;
       flex-wrap: wrap;
@@ -54,7 +56,8 @@
       gap: 10px;
       font-size: 1.25rem;
       font-weight: 700;
-      color: var(--accent);
+      color: #d8b4fe;
+      text-shadow: 0 0 12px rgba(192, 132, 252, 0.4);
     }
 
     .tree-selector {
@@ -64,7 +67,7 @@
     }
 
     select, input, button {
-      background: rgba(30, 41, 59, 0.9);
+      background: rgba(30, 27, 46, 0.9);
       color: var(--text);
       border: 1px solid var(--border);
       padding: 7px 12px;
@@ -84,20 +87,21 @@
     }
 
     button.primary {
-      background: var(--accent);
-      color: #022c22;
+      background: linear-gradient(135deg, #c084fc, #9333ea);
+      color: #ffffff;
       border: none;
     }
 
     button.primary:hover {
-      background: var(--accent-hover);
+      background: linear-gradient(135deg, #d8b4fe, #a855f7);
+      box-shadow: 0 0 12px rgba(192, 132, 252, 0.4);
     }
 
     .streak-badge {
       display: flex;
       align-items: center;
       gap: 8px;
-      background: linear-gradient(135deg, rgba(249, 115, 22, 0.2), rgba(234, 88, 12, 0.1));
+      background: linear-gradient(135deg, rgba(249, 115, 22, 0.22), rgba(234, 88, 12, 0.1));
       border: 1px solid rgba(249, 115, 22, 0.5);
       padding: 6px 14px;
       border-radius: 999px;
@@ -112,7 +116,19 @@
 
     @keyframes pulse {
       0%, 100% { transform: scale(1); }
-      50% { transform: scale(1.2); }
+      50% { transform: scale(1.22); }
+    }
+
+    /* WISTERIA SWAY ANIMATION */
+    @keyframes sway {
+      0%, 100% { transform: rotate(-2deg); }
+      50% { transform: rotate(2.5deg); }
+    }
+
+    .wisteria-cluster {
+      transform-box: fill-box;
+      transform-origin: top center;
+      animation: sway 4s ease-in-out infinite;
     }
 
     /* MAIN LAYOUT */
@@ -135,7 +151,7 @@
       position: relative;
       width: 100%;
       height: 100%;
-      background: linear-gradient(to bottom, var(--sky-top) 0%, var(--sky-bottom) 55%, var(--soil-top) 55%, var(--soil-bottom) 100%);
+      background: linear-gradient(to bottom, var(--sky-top) 0%, var(--sky-mid) 35%, var(--sky-bottom) 56%, var(--soil-top) 56%, var(--soil-bottom) 100%);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -145,13 +161,14 @@
     .ground-label {
       position: absolute;
       left: 16px;
-      top: 55%;
+      top: 56%;
       transform: translateY(-50%);
-      background: rgba(0, 0, 0, 0.5);
+      background: rgba(15, 10, 20, 0.75);
+      border: 1px solid rgba(216, 180, 254, 0.2);
       padding: 4px 10px;
       border-radius: 6px;
-      font-size: 0.75rem;
-      color: #d7ccc8;
+      font-size: 0.74rem;
+      color: #e9d5ff;
       pointer-events: none;
     }
 
@@ -161,7 +178,7 @@
       left: 16px;
       right: 16px;
       background: var(--panel-bg);
-      backdrop-filter: blur(8px);
+      backdrop-filter: blur(10px);
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 14px 18px;
@@ -175,6 +192,7 @@
     .goal-info h2 {
       font-size: 1.15rem;
       margin-bottom: 4px;
+      color: #f3e8ff;
     }
 
     .goal-meta {
@@ -186,7 +204,7 @@
     }
 
     .progress-box {
-      min-width: 150px;
+      min-width: 155px;
       text-align: right;
     }
 
@@ -201,7 +219,7 @@
 
     .progress-bar-fill {
       height: 100%;
-      background: linear-gradient(90deg, #10b981, #34d399);
+      background: linear-gradient(90deg, #a855f7, #f472b6);
       width: 0%;
       transition: width 0.5s ease;
     }
@@ -213,7 +231,7 @@
 
     /* RIGHT SIDEBAR */
     .sidebar {
-      background: rgba(15, 23, 42, 0.95);
+      background: rgba(13, 15, 26, 0.96);
       border-left: 1px solid var(--border);
       display: flex;
       flex-direction: column;
@@ -223,7 +241,7 @@
     }
 
     .card {
-      background: rgba(30, 41, 59, 0.6);
+      background: rgba(28, 25, 44, 0.65);
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 14px;
@@ -235,7 +253,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      color: #e2e8f0;
+      color: #f3e8ff;
     }
 
     .input-row {
@@ -261,7 +279,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      background: rgba(15, 23, 42, 0.7);
+      background: rgba(15, 17, 30, 0.8);
       padding: 8px 10px;
       border-radius: 8px;
       font-size: 0.88rem;
@@ -269,13 +287,13 @@
     }
 
     .item-list li.done {
-      border-color: rgba(16, 185, 129, 0.4);
-      color: #a7f3d0;
+      border-color: rgba(192, 132, 252, 0.45);
+      color: #e9d5ff;
     }
 
     .item-list li.done span.title {
       text-decoration: line-through;
-      opacity: 0.8;
+      opacity: 0.85;
     }
 
     .item-actions {
@@ -297,7 +315,7 @@
 
     /* COMMAND TERMINAL FOOTER */
     .command-bar {
-      background: #090d16;
+      background: #080a12;
       border-top: 1px solid var(--border);
       padding: 10px 20px;
       display: flex;
@@ -309,7 +327,7 @@
     .cmd-log {
       font-family: 'Consolas', monospace;
       font-size: 0.8rem;
-      color: #38bdf8;
+      color: #d8b4fe;
       min-height: 18px;
     }
 
@@ -327,9 +345,9 @@
 
     .cmd-input-wrap input {
       flex: 1;
-      background: #0f172a;
+      background: #111322;
       font-family: 'Consolas', monospace;
-      border: 1px solid #334155;
+      border: 1px solid #3b2d54;
     }
 
     .cmd-hints {
@@ -338,17 +356,17 @@
     }
 
     code {
-      background: rgba(255, 255, 255, 0.08);
+      background: rgba(216, 180, 254, 0.12);
       padding: 2px 5px;
       border-radius: 4px;
-      color: #e2e8f0;
+      color: #f3e8ff;
     }
 
     /* MODAL */
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.7);
+      background: rgba(0, 0, 0, 0.75);
       display: none;
       justify-content: center;
       align-items: center;
@@ -360,7 +378,7 @@
     }
 
     .modal {
-      background: #1e293b;
+      background: #1e1b2e;
       border: 1px solid var(--border);
       border-radius: 14px;
       padding: 20px;
@@ -383,7 +401,7 @@
 
   <!-- HEADER -->
   <header>
-    <div class="logo">🌱 Cây Thành Tựu</div>
+    <div class="logo">🪻 Cây Tử Đằng Thành Tựu</div>
     <div class="tree-selector">
       <select id="treeSelect" onchange="switchTree(this.value)"></select>
       <button class="primary" onclick="openModal()">+ Trồng Cây Mới</button>
@@ -404,18 +422,18 @@
           <div class="goal-meta">
             <span id="goalDates">📅 Thời gian: --</span>
             <span id="goalCountdown">⏳ Còn lại: --</span>
-            <span id="rootDepthLabel">🌿 Độ sâu rễ: 0 tầng</span>
+            <span id="rootDepthLabel">🌱 Độ sâu rễ: 0 tầng</span>
           </div>
         </div>
         <div class="progress-box">
-          <strong id="progressText">0% Hoàn thành</strong>
+          <strong id="progressText" style="color: #e9d5ff;">0% Hoàn thành</strong>
           <div class="progress-bar-bg">
             <div class="progress-bar-fill" id="progressBar"></div>
           </div>
         </div>
       </div>
 
-      <div class="ground-label">🌍 MẶT ĐẤT (Trên: Nhánh việc cần làm | Dưới: Rễ quá trình)</div>
+      <div class="ground-label">🌍 MẶT ĐẤT (Trên: Chùm hoa Tử Đằng | Dưới: Bộ rễ cổ thụ)</div>
 
       <svg id="treeSvg" viewBox="0 0 800 600" preserveAspectRatio="xMidYMid meet"></svg>
     </div>
@@ -438,8 +456,8 @@
       <!-- BRANCHES: TASKS / MILESTONES -->
       <div class="card">
         <h3>
-          <span>🌿 Các nhánh (Việc cần làm)</span>
-          <span style="font-size: 0.78rem; color: #34d399;" id="branchCountBadge">0/0</span>
+          <span>🪻 Các nhánh hoa (Việc cần làm)</span>
+          <span style="font-size: 0.78rem; color: #d8b4fe;" id="branchCountBadge">0/0</span>
         </h3>
         <div class="input-row">
           <input type="text" id="branchInput" placeholder="VD: Thi thử đạt 6.5..." onkeydown="if(event.key==='Enter') addBranchUI()" />
@@ -462,9 +480,9 @@
 
   <!-- COMMAND TERMINAL -->
   <footer class="command-bar">
-    <div class="cmd-log" id="cmdLog">Hệ thống sẵn sàng. Gõ /help để xem danh sách lệnh nhanh!</div>
+    <div class="cmd-log" id="cmdLog">Hệ thống Tử Đằng sẵn sàng. Gõ /help để xem danh sách lệnh nhanh!</div>
     <div class="cmd-input-wrap">
-      <span class="cmd-prompt">CâyLệnh &gt;</span>
+      <span class="cmd-prompt">TửĐằng &gt;</span>
       <input type="text" id="cmdInput" placeholder="Nhập lệnh... VD: /re Đọc 20 trang sách  hoặc  /nhanh Hoàn thành bài tập 1" onkeydown="if(event.key==='Enter') handleCommand()" />
       <button class="primary" onclick="handleCommand()">Gửi lệnh</button>
     </div>
@@ -476,7 +494,7 @@
   <!-- NEW TREE MODAL -->
   <div class="modal-backdrop" id="newTreeModal">
     <div class="modal">
-      <h3>🌱 Trồng Cây Mục Tiêu Mới</h3>
+      <h3>🪻 Trồng Cây Tử Đằng Mục Tiêu Mới</h3>
       <div class="form-group">
         <label>Tên mục tiêu (Cây):</label>
         <input type="text" id="newTreeName" placeholder="VD: Chinh phục IELTS 7.5" />
@@ -522,7 +540,6 @@
         appState = JSON.parse(raw);
         validateStreak();
       } else {
-        // Default sample tree
         const today = getTodayStr();
         const sampleTree = {
           id: 'tree_' + Date.now(),
@@ -531,11 +548,12 @@
           endDate: addDaysStr(today, 60),
           roots: [
             { id: 'r1', text: 'Code 1 tiếng mỗi tối', date: today },
-            { id: 'r2', text: 'Đọc tài liệu về DOM & SVG', date: today }
+            { id: 'r2', text: 'Đọc tài liệu về DOM & SVG', date: today },
+            { id: 'r3', text: 'Thực hành hiệu ứng hoạt ảnh CSS', date: today }
           ],
           branches: [
             { id: 'b1', text: 'Xây dựng khung HTML/CSS', done: true },
-            { id: 'b2', text: 'Làm chức năng vẽ cây SVG', done: true },
+            { id: 'b2', text: 'Nâng cấp cây Tử Đằng SVG', done: true },
             { id: 'b3', text: 'Tích hợp hệ thống nhận lệnh', done: false },
             { id: 'b4', text: 'Deploy web lên GitHub Pages', done: false }
           ]
@@ -552,7 +570,7 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
     }
 
-    // --- STREAK LOGIC (DUOLINGO / TIKTOK STYLE) ---
+    // --- STREAK LOGIC ---
     function validateStreak() {
       if (!appState.lastActiveDate) return;
       const today = getTodayStr();
@@ -600,12 +618,12 @@
       appState.activeTreeId = newTree.id;
       recordActivity();
       render();
-      logCmd(`🌱 Đã gieo hạt mục tiêu mới: "${newTree.name}"`);
+      logCmd(`🪻 Đã gieo hạt Tử Đằng mới: "${newTree.name}"`);
     }
 
     function deleteCurrentTree() {
       if (appState.trees.length <= 1) {
-        alert('Cậu cần giữ lại ít nhất 1 cái cây trong vườn nhé!');
+        alert('Cậu cần giữ lại ít nhất 1 cây Tử Đằng trong vườn nhé!');
         return;
       }
       if (!confirm('Xóa cây mục tiêu này?')) return;
@@ -635,7 +653,7 @@
       });
       recordActivity();
       render();
-      logCmd(`🪱 Rễ đâm sâu thêm! Đã ghi nhận quá trình: "${text.trim()}" (+1 Chuỗi 🔥)`);
+      logCmd(`🪱 Rễ Tử Đằng đâm sâu thêm! Đã ghi nhận quá trình: "${text.trim()}" (+1 Chuỗi 🔥)`);
     }
 
     function addRootUI() {
@@ -662,7 +680,7 @@
       });
       saveState();
       render();
-      logCmd(`🌿 Đã mọc thêm nhánh việc mới: "${text.trim()}"`);
+      logCmd(`🌿 Đã vươn thêm nhánh Tử Đằng mới: "${text.trim()}"`);
     }
 
     function addBranchUI() {
@@ -678,7 +696,7 @@
         b.done = !b.done;
         if (b.done) {
           recordActivity();
-          logCmd(`🌸 Tuyệt vời! Nhánh "${b.text}" đã nở hoa hoàn thành!`);
+          logCmd(`🪻 Tuyệt vời! Nhánh "${b.text}" đã nở rộ chùm hoa Tử Đằng!`);
         }
         saveState();
         render();
@@ -745,14 +763,13 @@
         }
         if (target) {
           if (!target.done) toggleBranch(target.id);
-          else logCmd(`ℹ️ Nhánh "${target.text}" đã hoàn thành trước đó rồi.`);
+          else logCmd(`ℹ️ Nhánh "${target.text}" đã nở hoa hoàn thành rồi.`);
         } else {
           logCmd(`❌ Không tìm thấy nhánh nào khớp với "${arg}"`);
         }
         return;
       }
 
-      // Default fallback: treat natural text without slash as a root log if user just types their daily progress
       if (!raw.startsWith('/')) {
         addRoot(raw);
       } else {
@@ -760,133 +777,278 @@
       }
     }
 
-    // --- SVG TREE RENDERER ---
+    // --- HELPER: DRAW HANGING WISTERIA FLOWER CLUSTER ---
+    function createWisteriaRaceme(svg, x, y, length, scale, delaySec) {
+      const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      group.setAttribute('class', 'wisteria-cluster');
+      group.style.animationDelay = `${delaySec}s`;
+
+      // Central stem of flower cluster
+      const stem = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      stem.setAttribute('x1', x);
+      stem.setAttribute('y1', y);
+      stem.setAttribute('x2', x);
+      stem.setAttribute('y2', y + length);
+      stem.setAttribute('stroke', '#86efac');
+      stem.setAttribute('stroke-width', '1.2');
+      group.appendChild(stem);
+
+      // Petals cascading down (tapered shape)
+      const colors = ['#7e22ce', '#9333ea', '#a855f7', '#c084fc', '#d8b4fe', '#f0abfc', '#f5d0fe'];
+      const steps = Math.floor(length / 6);
+
+      for (let s = 0; s < steps; s++) {
+        const progress = s / steps; // 0 at top, 1 at bottom tip
+        const cy = y + 4 + s * 6;
+        const spread = (1 - progress * 0.75) * 9 * scale;
+        const radius = (1 - progress * 0.5) * 4.2 * scale;
+        const colorIdx = Math.min(colors.length - 1, Math.floor(progress * colors.length));
+
+        // Left & Right florets
+        [-1, 0, 1].forEach((offset, idx) => {
+          if (progress > 0.75 && offset !== 0) return; // Taper tip
+          const cx = x + offset * spread * (idx === 1 ? 0 : 0.85) + (s % 2 === 0 ? 1.5 : -1.5);
+          const petal = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          petal.setAttribute('cx', cx);
+          petal.setAttribute('cy', cy);
+          petal.setAttribute('r', Math.max(1.8, radius));
+          petal.setAttribute('fill', colors[colorIdx]);
+          petal.setAttribute('opacity', 0.92 - progress * 0.15);
+          group.appendChild(petal);
+        });
+      }
+
+      svg.appendChild(group);
+    }
+
+    // --- SVG WISTERIA TREE RENDERER ---
     function renderTreeSVG(tree) {
       const svg = document.getElementById('treeSvg');
       svg.innerHTML = '';
 
-      const groundY = 330; // 55% of 600
+      // Add SVG Glow Filter & Gradients
+      const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+      defs.innerHTML = `
+        <linearGradient id="trunkGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#3e2723" />
+          <stop offset="45%" stop-color="#6d4c41" />
+          <stop offset="100%" stop-color="#2c1810" />
+        </linearGradient>
+        <linearGradient id="rootGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#6d4c41" />
+          <stop offset="60%" stop-color="#a1887f" />
+          <stop offset="100%" stop-color="#f59e0b" />
+        </linearGradient>
+        <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="3" result="blur" />
+          <feComposite in="SourceGraphic" in2="blur" operator="over" />
+        </filter>
+      `;
+      svg.appendChild(defs);
+
+      const groundY = 336; // 56% of 600
       const centerX = 400;
 
-      // 1. Ground line
-      const groundLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-      groundLine.setAttribute('x1', 0);
-      groundLine.setAttribute('y1', groundY);
-      groundLine.setAttribute('x2', 800);
-      groundLine.setAttribute('y2', groundY);
-      groundLine.setAttribute('stroke', '#5d4037');
-      groundLine.setAttribute('stroke-width', '4');
-      svg.appendChild(groundLine);
+      // Ambient fireflies / petals in sky
+      for (let i = 0; i < 14; i++) {
+        const spark = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        spark.setAttribute('cx', 80 + (i * 53) % 640);
+        spark.setAttribute('cy', 60 + (i * 37) % 240);
+        spark.setAttribute('r', (i % 2) + 1.2);
+        spark.setAttribute('fill', i % 2 === 0 ? '#e879f9' : '#fde047');
+        spark.setAttribute('opacity', '0.45');
+        svg.appendChild(spark);
+      }
 
-      // 2. Draw Roots (Underground: y > 330)
+      // 1. Ground Mound & Line
+      const groundMound = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      groundMound.setAttribute('d', `M 0 ${groundY} Q ${centerX} ${groundY - 14} 800 ${groundY}`);
+      groundMound.setAttribute('stroke', '#5d4037');
+      groundMound.setAttribute('stroke-width', '4');
+      groundMound.setAttribute('fill', 'none');
+      svg.appendChild(groundMound);
+
+      // 2. WISTERIA INTERTWINED ROOTS (Underground: y > groundY)
       const rootCount = tree.roots.length;
-      const maxDepth = Math.min(240, 40 + rootCount * 18);
-      const trunkBaseWidth = Math.min(34, 14 + rootCount * 1.5);
+      const maxDepth = Math.min(235, 55 + rootCount * 16);
+      const baseThickness = Math.min(38, 16 + rootCount * 1.4);
 
-      // Main taproot
-      const mainRoot = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      mainRoot.setAttribute('d', `M ${centerX} ${groundY} Q ${centerX - 8} ${groundY + maxDepth * 0.5} ${centerX} ${groundY + maxDepth}`);
-      mainRoot.setAttribute('stroke', '#8d6e63');
-      mainRoot.setAttribute('stroke-width', Math.max(4, trunkBaseWidth * 0.45));
-      mainRoot.setAttribute('fill', 'none');
-      mainRoot.setAttribute('stroke-linecap', 'round');
-      svg.appendChild(mainRoot);
+      // Primary intertwined taproots (3 twisting main roots)
+      const mainCurves = [
+        `M ${centerX - 8} ${groundY - 4} C ${centerX - 35} ${groundY + maxDepth * 0.35}, ${centerX + 25} ${groundY + maxDepth * 0.7}, ${centerX - 12} ${groundY + maxDepth}`,
+        `M ${centerX + 8} ${groundY - 4} C ${centerX + 38} ${groundY + maxDepth * 0.4}, ${centerX - 22} ${groundY + maxDepth * 0.75}, ${centerX + 14} ${groundY + maxDepth * 0.92}`,
+        `M ${centerX} ${groundY - 2} C ${centerX - 15} ${groundY + maxDepth * 0.45}, ${centerX + 15} ${groundY + maxDepth * 0.65}, ${centerX} ${groundY + maxDepth * 1.04}`
+      ];
 
-      // Lateral roots per logged process
-      tree.roots.slice(0, 16).forEach((root, i) => {
+      mainCurves.forEach((d, idx) => {
+        const rPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        rPath.setAttribute('d', d);
+        rPath.setAttribute('stroke', 'url(#rootGrad)');
+        rPath.setAttribute('stroke-width', Math.max(3.5, (baseThickness * 0.35) - idx * 1.5));
+        rPath.setAttribute('fill', 'none');
+        rPath.setAttribute('stroke-linecap', 'round');
+        svg.appendChild(rPath);
+      });
+
+      // Lateral spreading fibrous roots for each logged process
+      tree.roots.slice(0, 18).forEach((root, i) => {
         const side = i % 2 === 0 ? -1 : 1;
-        const level = Math.floor(i / 2) + 1;
-        const startY = groundY + Math.min(maxDepth - 10, level * 22);
-        const spreadX = side * (35 + level * 22 + (i % 3) * 10);
-        const endY = startY + 25 + (i % 3) * 12;
+        const tier = Math.floor(i / 2) + 1;
+        const startY = groundY + Math.min(maxDepth - 20, tier * 20);
+        const reachX = side * (45 + tier * 24 + (i % 3) * 14);
+        const endY = startY + 28 + (i % 3) * 15;
 
-        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        path.setAttribute('d', `M ${centerX} ${startY} Q ${centerX + spreadX * 0.5} ${startY + 5} ${centerX + spreadX} ${endY}`);
-        path.setAttribute('stroke', i < 4 ? '#bcaaa4' : '#795548');
-        path.setAttribute('stroke-width', Math.max(2, 6 - level * 0.4));
-        path.setAttribute('fill', 'none');
-        path.setAttribute('stroke-linecap', 'round');
-        svg.appendChild(path);
+        const cp1x = centerX + reachX * 0.35;
+        const cp1y = startY - 6 + (i % 2) * 12;
+        const cp2x = centerX + reachX * 0.75;
+        const cp2y = endY + 10;
 
-        // Nutrient glow dot at root tip
+        const latRoot = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        latRoot.setAttribute('d', `M ${centerX + side * 4} ${startY} C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${centerX + reachX} ${endY}`);
+        latRoot.setAttribute('stroke', i < 5 ? '#d7ccc8' : '#8d6e63');
+        latRoot.setAttribute('stroke-width', Math.max(1.8, 5.5 - tier * 0.35));
+        latRoot.setAttribute('fill', 'none');
+        latRoot.setAttribute('stroke-linecap', 'round');
+        svg.appendChild(latRoot);
+
+        // Secondary root hair tendril
+        const subTendril = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        subTendril.setAttribute('d', `M ${cp2x} ${cp2y - 4} Q ${cp2x + side * 15} ${endY + 14} ${centerX + reachX * 0.9} ${endY + 22}`);
+        subTendril.setAttribute('stroke', '#a1887f');
+        subTendril.setAttribute('stroke-width', '1.2');
+        subTendril.setAttribute('fill', 'none');
+        subTendril.setAttribute('opacity', '0.7');
+        svg.appendChild(subTendril);
+
+        // Glowing nutrient node at root tip
         const tip = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        tip.setAttribute('cx', centerX + spreadX);
+        tip.setAttribute('cx', centerX + reachX);
         tip.setAttribute('cy', endY);
-        tip.setAttribute('r', '3');
+        tip.setAttribute('r', '2.8');
         tip.setAttribute('fill', '#fbbf24');
+        tip.setAttribute('filter', 'url(#glow)');
         svg.appendChild(tip);
       });
 
-      // 3. Draw Trunk (Above ground: y < 330)
+      // 3. GNARLED WISTERIA TRUNK (Curved & Twisted)
       const doneBranches = tree.branches.filter(b => b.done).length;
       const totalBranches = tree.branches.length;
-      const trunkHeight = Math.min(200, 110 + totalBranches * 12 + doneBranches * 8);
+      const trunkHeight = Math.min(185, 115 + totalBranches * 10 + doneBranches * 6);
       const topY = groundY - trunkHeight;
 
-      const trunk = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      trunk.setAttribute('d', `M ${centerX - trunkBaseWidth / 2} ${groundY} L ${centerX - 6} ${topY} L ${centerX + 6} ${topY} L ${centerX + trunkBaseWidth / 2} ${groundY} Z`);
-      trunk.setAttribute('fill', '#6d4c41');
-      svg.appendChild(trunk);
+      // Main curved trunk body
+      const trunkBody = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      trunkBody.setAttribute('d', `
+        M ${centerX - baseThickness / 2} ${groundY + 2}
+        C ${centerX - baseThickness * 0.7} ${groundY - trunkHeight * 0.35},
+          ${centerX + 28} ${groundY - trunkHeight * 0.7},
+          ${centerX - 8} ${topY}
+        L ${centerX + 8} ${topY}
+        C ${centerX + 42} ${groundY - trunkHeight * 0.68},
+          ${centerX - baseThickness * 0.25} ${groundY - trunkHeight * 0.35},
+          ${centerX + baseThickness / 2} ${groundY + 2}
+        Z
+      `);
+      trunkBody.setAttribute('fill', 'url(#trunkGrad)');
+      svg.appendChild(trunkBody);
 
-      // 4. Draw Branches (Tasks)
+      // Twisted bark vine line wrapping around trunk
+      const barkVine = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      barkVine.setAttribute('d', `M ${centerX - 4} ${groundY} C ${centerX + 18} ${groundY - trunkHeight * 0.35}, ${centerX - 18} ${groundY - trunkHeight * 0.65}, ${centerX + 2} ${topY + 5}`);
+      barkVine.setAttribute('stroke', '#a1887f');
+      barkVine.setAttribute('stroke-width', '2.2');
+      barkVine.setAttribute('fill', 'none');
+      barkVine.setAttribute('opacity', '0.55');
+      svg.appendChild(barkVine);
+
+      // 4. ARCHING WISTERIA BRANCHES & CASCADING FLOWER CLUSTERS
       if (totalBranches === 0) {
-        // Little sprout if no branches yet
+        // Young wisteria sprout with 1 mini flower bud
         const sprout = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         sprout.setAttribute('cx', centerX);
         sprout.setAttribute('cy', topY);
         sprout.setAttribute('r', '14');
         sprout.setAttribute('fill', '#10b981');
         svg.appendChild(sprout);
+        createWisteriaRaceme(svg, centerX, topY + 6, 32, 0.85, 0);
       } else {
         tree.branches.forEach((branch, i) => {
           const side = i % 2 === 0 ? -1 : 1;
           const tier = Math.floor(i / 2);
-          const ratio = (tier + 1) / (Math.ceil(totalBranches / 2) + 0.5);
-          const startY = groundY - trunkHeight * (0.3 + ratio * 0.65);
-          const lengthX = side * (90 + (tier % 2) * 35);
-          const endY = startY - 35 - (i % 2) * 15;
-          const endX = centerX + lengthX;
+          const ratio = (tier + 1) / (Math.ceil(totalBranches / 2) + 0.4);
 
-          // Branch limb
-          const limb = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-          limb.setAttribute('d', `M ${centerX} ${startY} Q ${centerX + lengthX * 0.5} ${startY - 10} ${endX} ${endY}`);
-          limb.setAttribute('stroke', branch.done ? '#10b981' : '#8d6e63');
-          limb.setAttribute('stroke-width', branch.done ? '6' : '4');
-          limb.setAttribute('fill', 'none');
-          limb.setAttribute('stroke-linecap', 'round');
-          svg.appendChild(limb);
+          // Anchor point along the curved trunk
+          const trunkCurveOffset = Math.sin(ratio * Math.PI) * 12;
+          const startX = centerX + trunkCurveOffset;
+          const startY = groundY - trunkHeight * (0.38 + ratio * 0.58);
 
-          // Foliage / Bud
-          const canopy = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-          canopy.setAttribute('cx', endX);
-          canopy.setAttribute('cy', endY);
-          canopy.setAttribute('r', branch.done ? '22' : '11');
-          canopy.setAttribute('fill', branch.done ? 'rgba(16, 185, 129, 0.85)' : 'rgba(148, 163, 184, 0.35)');
-          canopy.setAttribute('stroke', branch.done ? '#6ee7b7' : '#64748b');
-          canopy.setAttribute('stroke-width', '2');
-          canopy.style.cursor = 'pointer';
-          canopy.onclick = () => toggleBranch(branch.id);
-          svg.appendChild(canopy);
+          // Sweeping horizontal wisteria bough
+          const spanX = side * (115 + (tier % 2) * 40 + (i % 3) * 15);
+          const endX = startX + spanX;
+          const endY = startY - 28 - (tier % 2) * 16;
 
-          // Flower / Fruit if completed
+          const ctrlX = startX + spanX * 0.55;
+          const ctrlY = startY - 42;
+
+          // Draw curved branch bough
+          const bough = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          bough.setAttribute('d', `M ${startX} ${startY} Q ${ctrlX} ${ctrlY} ${endX} ${endY}`);
+          bough.setAttribute('stroke', branch.done ? '#7e22ce' : '#78716c');
+          bough.setAttribute('stroke-width', branch.done ? '5.5' : '3.5');
+          bough.setAttribute('fill', 'none');
+          bough.setAttribute('stroke-linecap', 'round');
+          bough.style.cursor = 'pointer';
+          bough.onclick = () => toggleBranch(branch.id);
+          svg.appendChild(bough);
+
+          // Leaf canopy tuft at branch mid & end
+          const leafColor = branch.done ? '#059669' : '#475569';
+          [
+            { lx: startX + spanX * 0.5, ly: startY - 22, r: branch.done ? 16 : 9 },
+            { lx: endX, ly: endY - 4, r: branch.done ? 20 : 10 }
+          ].forEach(leaf => {
+            const foliage = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+            foliage.setAttribute('cx', leaf.lx);
+            foliage.setAttribute('cy', leaf.ly);
+            foliage.setAttribute('rx', leaf.r * 1.3);
+            foliage.setAttribute('ry', leaf.r * 0.75);
+            foliage.setAttribute('fill', leafColor);
+            foliage.setAttribute('opacity', branch.done ? '0.88' : '0.45');
+            foliage.style.cursor = 'pointer';
+            foliage.onclick = () => toggleBranch(branch.id);
+            svg.appendChild(foliage);
+          });
+
+          // If DONE: Bloom multiple cascading Wisteria flower clusters along the bough!
           if (branch.done) {
-            const fruit = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-            fruit.setAttribute('cx', endX + side * 6);
-            fruit.setAttribute('cy', endY - 5);
-            fruit.setAttribute('r', '4');
-            fruit.setAttribute('fill', '#fb7185');
-            svg.appendChild(fruit);
+            createWisteriaRaceme(svg, startX + spanX * 0.45, startY - 14, 46, 0.85, i * 0.3);
+            createWisteriaRaceme(svg, startX + spanX * 0.72, endY + 4, 62, 1.0, i * 0.3 + 0.5);
+            createWisteriaRaceme(svg, endX, endY + 2, 52, 0.92, i * 0.3 + 1.0);
+          } else {
+            // Unfinished branch: small closed purple bud hanging down
+            const bud = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+            bud.setAttribute('cx', endX);
+            bud.setAttribute('cy', endY + 10);
+            bud.setAttribute('rx', '4');
+            bud.setAttribute('ry', '8');
+            bud.setAttribute('fill', '#a855f7');
+            bud.setAttribute('opacity', '0.6');
+            bud.style.cursor = 'pointer';
+            bud.onclick = () => toggleBranch(branch.id);
+            svg.appendChild(bud);
           }
 
-          // Branch Label
+          // Task Label
           const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-          label.setAttribute('x', endX + side * 26);
-          label.setAttribute('y', endY + 4);
-          label.setAttribute('fill', branch.done ? '#a7f3d0' : '#cbd5e1');
+          label.setAttribute('x', endX + side * 18);
+          label.setAttribute('y', endY - 12);
+          label.setAttribute('fill', branch.done ? '#f3e8ff' : '#cbd5e1');
           label.setAttribute('font-size', '12');
           label.setAttribute('font-weight', branch.done ? 'bold' : 'normal');
           label.setAttribute('text-anchor', side === -1 ? 'end' : 'start');
-          label.textContent = (branch.done ? '✓ ' : '') + (branch.text.length > 22 ? branch.text.slice(0, 22) + '...' : branch.text);
+          label.style.cursor = 'pointer';
+          label.onclick = () => toggleBranch(branch.id);
+          label.textContent = (branch.done ? '🪻 ' : '• ') + (branch.text.length > 22 ? branch.text.slice(0, 22) + '...' : branch.text);
           svg.appendChild(label);
         });
       }
@@ -897,16 +1059,13 @@
       const tree = getActiveTree();
       if (!tree) return;
 
-      // Tree Selector
       const select = document.getElementById('treeSelect');
       select.innerHTML = appState.trees.map(t =>
-        `<option value="${t.id}" ${t.id === tree.id ? 'selected' : ''}>🌳 ${t.name}</option>`
+        `<option value="${t.id}" ${t.id === tree.id ? 'selected' : ''}>🪻 ${t.name}</option>`
       ).join('');
 
-      // Streak
       document.getElementById('streakCount').textContent = appState.streak;
 
-      // Header Info
       document.getElementById('goalTitle').textContent = tree.name;
       document.getElementById('goalDates').textContent = `📅 ${tree.startDate} → ${tree.endDate}`;
       document.getElementById('editDeadline').value = tree.endDate;
@@ -916,9 +1075,8 @@
         ? `⏳ Còn ${diffDays} ngày`
         : `⚠️ Quá hạn ${Math.abs(diffDays)} ngày`;
 
-      document.getElementById('rootDepthLabel').textContent = `🌿 Độ sâu rễ: ${tree.roots.length} tầng`;
+      document.getElementById('rootDepthLabel').textContent = `🌱 Độ sâu rễ: ${tree.roots.length} tầng`;
 
-      // Progress calculation (Branches 80% weight + Roots 20% bonus up to 10 roots)
       const branchScore = tree.branches.length > 0
         ? (tree.branches.filter(b => b.done).length / tree.branches.length) * 80
         : 0;
@@ -928,7 +1086,6 @@
       document.getElementById('progressText').textContent = `${totalPercent}% Hoàn thành`;
       document.getElementById('progressBar').style.width = `${totalPercent}%`;
 
-      // Root List
       document.getElementById('rootCountBadge').textContent = `${tree.roots.length} lần`;
       const rootList = document.getElementById('rootList');
       rootList.innerHTML = tree.roots.map(r => `
@@ -941,7 +1098,6 @@
         </li>
       `).join('');
 
-      // Branch List
       const doneCount = tree.branches.filter(b => b.done).length;
       document.getElementById('branchCountBadge').textContent = `${doneCount}/${tree.branches.length}`;
       const branchList = document.getElementById('branchList');
@@ -959,7 +1115,6 @@
         </li>
       `).join('');
 
-      // Render SVG
       renderTreeSVG(tree);
     }
 
