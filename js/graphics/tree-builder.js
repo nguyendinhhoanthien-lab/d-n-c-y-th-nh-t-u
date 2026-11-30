@@ -1,4 +1,4 @@
-// --- NHÁNH ĐỒ HỌA 3: ĐẠI THỤ TỬ ĐẰNG 34M (TÁN 68M), GIỮ TRỌN CÁC TẦNG DƯỚI & PHÁT SÁNG ĐÚNG MÀU ---
+// --- NHÁNH ĐỒ HỌA 3: ĐẠI THỤ TỬ ĐẰNG 34M (TÁN 68M), ĐỊNH DANH RAYCASTING & PHÁT SÁNG ĐÚNG MÀU ---
 
 import { getBarkTextures } from './noise.js';
 import { computeGrowthMetrics } from '../core/state.js';
@@ -7,8 +7,8 @@ const LIFE_GOAL_STORAGE_KEY = 'wisteria_life_goal_v1';
 
 export const flowerClusters = [];
 export const leafClusters = [];
+export const interactiveNodes = []; // Danh sách Rễ / Tầng / Cành Lớn / Nhánh Vừa có thể click trực tiếp trên 3D
 
-// Bộ vật liệu dùng chung để đổi màu phát sáng Ngày / Đêm tức thì & tiết kiệm VRAM
 let sharedMaterials = null;
 let currentIsNight = false;
 
@@ -88,13 +88,11 @@ function getSharedMaterials() {
   return sharedMaterials;
 }
 
-// Cập nhật ánh sáng phát ra theo đúng màu sắc của từng bộ phận cây (Ngày vs Đêm)
 export function setTreeDayNightLighting(isNight) {
   currentIsNight = !!isNight;
   const mats = getSharedMaterials();
 
   if (currentIsNight) {
-    // Ban đêm: Hoa tím tỏa sáng tím rực rỡ, thân gỗ phát sáng hổ phách ấm, lá phát sáng xanh ngọc
     mats.bark.emissive.setHex(0xb45309);
     mats.bark.emissiveIntensity = 0.48;
 
@@ -116,7 +114,6 @@ export function setTreeDayNightLighting(isNight) {
     mats.flowerTip.emissive.setHex(0xf5d0fe);
     mats.flowerTip.emissiveIntensity = 1.15;
   } else {
-    // Ban ngày: Thân gỗ nâu ấm sáng tươi nổi vân, lá xanh mướt tự nhiên, hoa tím rạng rỡ
     mats.bark.color.setHex(0x8c5a3c);
     mats.bark.emissive.setHex(0x78350f);
     mats.bark.emissiveIntensity = 0.12;
@@ -142,7 +139,6 @@ export function setTreeDayNightLighting(isNight) {
   }
 }
 
-// Giải phóng geometry cũ nhưng giữ nguyên sharedMaterials để RAM siêu nhẹ
 function disposeTreeGeometries(root) {
   root.traverse(obj => {
     if (obj.geometry) obj.geometry.dispose();
@@ -151,6 +147,14 @@ function disposeTreeGeometries(root) {
       obj.material.dispose();
     }
   });
+}
+
+function registerInteractive(mesh, meta, focusPoint) {
+  mesh.userData.nodeMeta = {
+    ...meta,
+    focusPoint: focusPoint.clone()
+  };
+  interactiveNodes.push(mesh);
 }
 
 function createTaperedTubeMesh(curve, radiusStart, radiusEnd, tubularSegments, radialSegments, material, power = 0.72) {
@@ -236,7 +240,9 @@ function buildAchievementRootSystem(treeGroup, roots, mats) {
     new THREE.Vector3(0, -tapDepth, 0)
   ]);
 
-  rootGroup.add(createTaperedTubeMesh(tapCurve, 3.1, 0.15, 32, 14, mats.rootMain, 0.72));
+  const tapMesh = createTaperedTubeMesh(tapCurve, 3.1, 0.15, 32, 14, mats.rootMain, 0.72);
+  registerInteractive(tapMesh, { type: 'taproot', title: getLifeGoalText() }, new THREE.Vector3(0, -tapDepth * 0.4, 0));
+  rootGroup.add(tapMesh);
 
   const coreGlow = new THREE.Mesh(
     new THREE.CylinderGeometry(0.32, 0.04, tapDepth * 0.88, 10),
@@ -247,6 +253,7 @@ function buildAchievementRootSystem(treeGroup, roots, mats) {
 
   const lifePlaque = createLifeGoalPlaque(getLifeGoalText());
   lifePlaque.position.set(0, -tapDepth * 0.42, 5.5);
+  registerInteractive(lifePlaque, { type: 'taproot', title: getLifeGoalText() }, lifePlaque.position);
   rootGroup.add(lifePlaque);
 
   const lateralCount = Math.min(24, Math.max(8, 6 + Math.floor(Math.sqrt(rootCount) * 2)));
@@ -274,12 +281,29 @@ function buildAchievementRootSystem(treeGroup, roots, mats) {
     ]);
 
     const startRad = 1.05 * (1 - startT * 0.45);
-    rootGroup.add(createTaperedTubeMesh(latCurve, startRad, 0.08, 18, 8, mats.rootMain));
+    const latMesh = createTaperedTubeMesh(latCurve, startRad, 0.08, 18, 8, mats.rootMain);
+    const midFocus = latCurve.getPointAt(0.65);
+
+    if (i < roots.length) {
+      registerInteractive(latMesh, {
+        type: 'root',
+        rootId: roots[i].id,
+        title: roots[i].text,
+        date: roots[i].date
+      }, midFocus);
+    }
+    rootGroup.add(latMesh);
 
     if (i < Math.min(12, roots.length)) {
       const tag = createFloatingLabel(`🏆 ${roots[i].text}`, 'root');
       const tagPos = latCurve.getPointAt(0.75);
       tag.position.set(tagPos.x, tagPos.y + 1.0, tagPos.z);
+      registerInteractive(tag, {
+        type: 'root',
+        rootId: roots[i].id,
+        title: roots[i].text,
+        date: roots[i].date
+      }, tagPos);
       rootGroup.add(tag);
     }
 
@@ -332,7 +356,6 @@ function buildTieredAncientTrunk(treeGroup, tree, metrics, mats) {
   const growthRatio = Math.min(1, Math.max(0, metrics.totalProgress / 100));
   const trunkH = MIN_SPROUT_HEIGHT + growthRatio * (MAX_CROWN_HEIGHT - MIN_SPROUT_HEIGHT);
 
-  // Thân chính uốn lượn uy nghi đặc trưng của đại thụ Tử Đằng ngàn năm
   const mainTrunkCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-0.9, -0.3, 0.6),
     new THREE.Vector3(-2.3, trunkH * 0.30, 1.2),
@@ -340,13 +363,11 @@ function buildTieredAncientTrunk(treeGroup, tree, metrics, mats) {
     new THREE.Vector3(0.6, trunkH, -0.3)
   ]);
 
-  // Thân chính khổng lồ: gốc bán kính 3.1m (đường kính 6.2m) thuôn lên đỉnh 0.95m
   const mainTrunk = createTaperedTubeMesh(mainTrunkCurve, 3.1, 0.95, 42, 20, mats.bark, 0.64);
   mainTrunk.castShadow = true;
   mainTrunk.receiveShadow = true;
   treeGroup.add(mainTrunk);
 
-  // 9 Rễ Bạnh cổ thụ xòe rộng tới 7.5m ôm chặt mặt đảo thảo nguyên
   const buttressCount = 9;
   for (let b = 0; b < buttressCount; b++) {
     const angle = (b / buttressCount) * Math.PI * 2 + 0.3;
@@ -365,7 +386,6 @@ function buildTieredAncientTrunk(treeGroup, tree, metrics, mats) {
     treeGroup.add(buttressMesh);
   }
 
-  // 8 Dây leo cổ thụ xoắn bện chặt vào thân tạo dáng Tử Đằng đặc trưng
   const vineCount = 8;
   for (let v = 0; v < vineCount; v++) {
     const vinePts = [];
@@ -398,7 +418,6 @@ function buildTieredAncientTrunk(treeGroup, tree, metrics, mats) {
     treeGroup.add(vineMesh);
   }
 
-  // Giữ nguyên 100% các vòng đai & biển tên của TẤT CẢ các tầng đã đạt được bên dưới
   const tiers = tree.tiers || [];
   tiers.forEach((tier, tIdx) => {
     const tPosRatio = 0.28 + (tIdx / Math.max(1, tiers.length - 1)) * 0.68;
@@ -407,7 +426,7 @@ function buildTieredAncientTrunk(treeGroup, tree, metrics, mats) {
     if (isUnlocked || tPosRatio <= growthRatio + 0.15) {
       const pt = mainTrunkCurve.getPointAt(Math.min(0.98, tPosRatio));
 
-      const ringGeo = new THREE.TorusGeometry(2.85 * (1 - tPosRatio * 0.52), 0.09, 8, 36);
+      const ringGeo = new THREE.TorusGeometry(2.85 * (1 - tPosRatio * 0.52), 0.11, 8, 36);
       ringGeo.rotateX(Math.PI / 2);
       const ringMat = new THREE.MeshBasicMaterial({
         color: isUnlocked ? 0xfbbf24 : 0x94a3b8,
@@ -416,6 +435,13 @@ function buildTieredAncientTrunk(treeGroup, tree, metrics, mats) {
       });
       const ring = new THREE.Mesh(ringGeo, ringMat);
       ring.position.copy(pt);
+      registerInteractive(ring, {
+        type: 'tier',
+        tierIndex: tIdx,
+        title: tier.name,
+        threshold: tier.threshold,
+        isUnlocked
+      }, pt);
       treeGroup.add(ring);
 
       const badgeAngle = tIdx * 1.45;
@@ -428,11 +454,17 @@ function buildTieredAncientTrunk(treeGroup, tree, metrics, mats) {
         pt.y + 0.5,
         pt.z + Math.sin(badgeAngle) * 5.2
       );
+      registerInteractive(tierBadge, {
+        type: 'tier',
+        tierIndex: tIdx,
+        title: tier.name,
+        threshold: tier.threshold,
+        isUnlocked
+      }, pt);
       treeGroup.add(tierBadge);
     }
   });
 
-  // Vương miện hào quang trên đỉnh ngọn khi cây chạm 100% (Dừng cao thêm ở 34m)
   if (metrics.isCrownReached) {
     const topPt = mainTrunkCurve.getPointAt(1);
     const crownHalo = new THREE.Mesh(
@@ -487,9 +519,7 @@ function createHabitTwigHead(habit, isStageDone, mats) {
 
 function buildHierarchicalCanopy(treeGroup, tree, metrics, trunkH, mainTrunkCurve, mats) {
   const paths = tree.paths || [];
-  // Luôn có tối thiểu 12 cành cái tỏa nhiều tầng từ giữa thân lên đỉnh ngọn để giữ trọn các tầng dưới
   const totalLimbs = Math.max(12, paths.length + 6);
-  // Bán kính tán đạt tới 34m (đường kính tán 68m phủ rợp đảo cỏ!)
   const canopyRadius = 22.0 + (metrics.totalProgress / 100) * 12.0;
 
   const limbAnchors = [];
@@ -499,12 +529,10 @@ function buildHierarchicalCanopy(treeGroup, tree, metrics, trunkH, mainTrunkCurv
     const tierIdx = pathObj ? pathObj.tierIndex : (i % 4);
     const tierRatio = Math.min(1, tierIdx / 3);
 
-    // Các tầng dưới mọc từ 0.34 thân, tầng giữa ở 0.56 - 0.76, tầng ngọn ở 0.95 -> giữ nguyên mọi tầng dưới!
     const attachT = Math.min(0.97, 0.34 + tierRatio * 0.61);
     const origin = mainTrunkCurve.getPointAt(attachT);
 
     const angle = (i / totalLimbs) * Math.PI * 2 + tierIdx * 0.55;
-    // Tầng dưới xòe rộng nhất (tạo dáng chiếc ô cổ thụ), tầng trên vươn cao tạo vòm tròn đầy đặn
     const reach = canopyRadius * (0.78 + (1 - tierRatio) * 0.26);
     const archRise = 2.6 + tierRatio * 3.8;
 
@@ -513,7 +541,6 @@ function buildHierarchicalCanopy(treeGroup, tree, metrics, trunkH, mainTrunkCurv
       origin.y + archRise,
       origin.z + Math.sin(angle - 0.08) * (reach * 0.52)
     );
-    // Đầu cành Tử Đằng hơi võng nhẹ xuống đặc trưng của loài dây leo cổ thụ
     const tipPt = new THREE.Vector3(
       origin.x + Math.cos(angle + 0.12) * reach,
       origin.y + archRise * 0.55,
@@ -532,9 +559,15 @@ function buildHierarchicalCanopy(treeGroup, tree, metrics, trunkH, mainTrunkCurv
       0.7
     );
     limbMesh.castShadow = true;
+    if (isRealPath) {
+      registerInteractive(limbMesh, {
+        type: 'path',
+        pathId: pathObj.id,
+        title: pathObj.name
+      }, midPt);
+    }
     treeGroup.add(limbMesh);
 
-    // Trên mỗi cành khung nền đều có chùm hoa Tử Đằng rủ dọc chiều dài cành để các tầng dưới luôn rực rỡ
     const baseRacemes = 4;
     for (let br = 1; br <= baseRacemes; br++) {
       const bt = 0.38 + (br / baseRacemes) * 0.58;
@@ -553,7 +586,6 @@ function buildHierarchicalCanopy(treeGroup, tree, metrics, trunkH, mainTrunkCurv
     limbAnchors.push({ limbCurve, angle, reach, tipPt });
   }
 
-  // Gắn Cành Lớn (Con đường) -> Nhánh Vừa (Giai đoạn) -> Nhánh Nhỏ (Thói quen & Tần suất)
   paths.forEach((path, pIdx) => {
     const anchor = limbAnchors[pIdx];
     if (!anchor) return;
@@ -561,6 +593,11 @@ function buildHierarchicalCanopy(treeGroup, tree, metrics, trunkH, mainTrunkCurv
 
     const pathTag = createFloatingLabel(`🌳 ${path.name}`, 'path');
     pathTag.position.set(tipPt.x * 1.05, tipPt.y + 1.8, tipPt.z * 1.05);
+    registerInteractive(pathTag, {
+      type: 'path',
+      pathId: path.id,
+      title: path.name
+    }, tipPt);
     treeGroup.add(pathTag);
 
     const stages = path.stages || [];
@@ -586,6 +623,12 @@ function buildHierarchicalCanopy(treeGroup, tree, metrics, trunkH, mainTrunkCurv
       const stageCurve = new THREE.CatmullRomCurve3([stageOrigin.clone(), stageMid, stageTip]);
       const stageMesh = createTaperedTubeMesh(stageCurve, 0.34, 0.07, 14, 8, mats.vineBark, 0.72);
       stageMesh.castShadow = true;
+      registerInteractive(stageMesh, {
+        type: 'stage',
+        pathId: path.id,
+        stageId: stage.id,
+        title: stage.name
+      }, stageTip);
       treeGroup.add(stageMesh);
 
       const stageFlower = createLushWisteriaRaceme(stage.done ? 6.8 : 4.0, stage.done, mats);
@@ -597,6 +640,12 @@ function buildHierarchicalCanopy(treeGroup, tree, metrics, trunkH, mainTrunkCurv
         stage.done ? 'stage_done' : 'stage_active'
       );
       stageTag.position.set(stageTip.x, stageTip.y + 1.35, stageTip.z);
+      registerInteractive(stageTag, {
+        type: 'stage',
+        pathId: path.id,
+        stageId: stage.id,
+        title: stage.name
+      }, stageTip);
       treeGroup.add(stageTag);
 
       const habits = stage.habits || [];
@@ -628,7 +677,6 @@ function buildHierarchicalCanopy(treeGroup, tree, metrics, trunkH, mainTrunkCurv
     });
   });
 
-  // Vòm rèm hoa Tử Đằng rủ thành suối dày đặc phủ trọn các tầng từ dưới lên ngọn
   const curtainCount = Math.floor(160 + (metrics.totalProgress / 100) * 180);
   for (let c = 0; c < curtainCount; c++) {
     const rNorm = 0.18 + Math.sqrt(Math.random()) * 0.82;
@@ -637,7 +685,6 @@ function buildHierarchicalCanopy(treeGroup, tree, metrics, trunkH, mainTrunkCurv
 
     const cx = Math.cos(theta) * radius;
     const cz = Math.sin(theta) * radius;
-    // Phân tầng độ cao của tán để luôn thấy cả tầng thấp, tầng trung và đỉnh vòm
     const tierLayerOffset = (c % 3) * 3.8;
     const cy = trunkH + 3.8 - rNorm * 4.2 - tierLayerOffset + (Math.random() - 0.5) * 1.8;
 
@@ -660,6 +707,7 @@ export function buildWisteriaTree(treeGroup, tree, isNight = currentIsNight) {
   while (treeGroup.children.length > 0) treeGroup.remove(treeGroup.children[0]);
   flowerClusters.length = 0;
   leafClusters.length = 0;
+  interactiveNodes.length = 0;
   if (!tree) return;
 
   const mats = getSharedMaterials();
