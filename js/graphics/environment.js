@@ -109,7 +109,7 @@ export function buildNaturalEnvironment(scene) {
     normalMap: waterNormalMap,
     normalScale: new THREE.Vector2(0.35, 0.35),
     transparent: true,
-    opacity: 0.62
+    opacity: 0.38
   }));
   waterMesh.receiveShadow = true;
   scene.add(waterMesh);
