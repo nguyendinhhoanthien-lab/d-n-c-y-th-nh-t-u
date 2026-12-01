@@ -1,261 +1,344 @@
-// --- BẢN ĐỒ TƯ DUY 2D ĐỘNG: HOẠT ẢNH MỌC NHÁNH, CẮM RỄ & THU HỒI KHI XÓA ---
+// --- NHÁNH ĐỒ HỌA 2D: BẢN ĐỒ TƯ DUY SINH TRƯỞNG & CLICK SOI PHÂN KHÚC ---
 
-import { computeGrowthMetrics } from '../core/state.js';
+import { computeGrowthMetrics, consumeLastMutation } from '../core/state.js';
+import {
+  showNodeInspector,
+  refreshNodeInspector,
+  getCurrentInspection,
+  setInspectorFocusCallback
+} from './inspector-card.js';
 
-let panX = 0;
-let panY = 0;
-let zoomScale = 1;
+let currentTreeRef = null;
+let viewBoxState = { x: 0, y: 0, w: 1000, h: 720 };
 let isPanning = false;
 let panStart = { x: 0, y: 0 };
-let isBound = false;
+let isMapEventsBound = false;
 
-export function resetGrowthMapCamera() {
-  panX = 0;
-  panY = 0;
-  zoomScale = 1;
-  applyTransform();
+function escapeXml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
-function applyTransform() {
-  const viewport = document.getElementById('growthMapViewport');
-  if (viewport) {
-    viewport.setAttribute('transform', `translate(${panX}, ${panY}) scale(${zoomScale})`);
-  }
+function truncate(str, max = 18) {
+  const s = String(str || '');
+  return s.length > max ? s.slice(0, max - 1) + '…' : s;
 }
 
-function bindPanZoom(svgEl) {
-  if (isBound || !svgEl) return;
-  isBound = true;
+export function initGrowthMap2D() {
+  const svg = document.getElementById('growthMapSvg');
+  if (!svg || isMapEventsBound) return;
+  isMapEventsBound = true;
 
-  svgEl.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.map-interactive-node')) return;
+  // Khi bảng soi đổi mục chọn -> vẽ lại bản đồ để tô sáng đúng nhánh/rễ đang xem
+  setInspectorFocusCallback(() => {
+    if (currentTreeRef) renderGrowthMap2D(currentTreeRef, true);
+  });
+
+  svg.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const scale = e.deltaY > 0 ? 1.1 : 0.9;
+    const newW = Math.max(480, Math.min(2000, viewBoxState.w * scale));
+    const newH = Math.max(350, Math.min(1440, viewBoxState.h * scale));
+    viewBoxState.x += (viewBoxState.w - newW) * 0.5;
+    viewBoxState.y += (viewBoxState.h - newH) * 0.5;
+    viewBoxState.w = newW;
+    viewBoxState.h = newH;
+    svg.setAttribute('viewBox', `${viewBoxState.x} ${viewBoxState.y} ${viewBoxState.w} ${viewBoxState.h}`);
+  }, { passive: false });
+
+  svg.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('[data-node-id]')) return;
     isPanning = true;
-    panStart = { x: e.clientX - panX, y: e.clientY - panY };
+    panStart = { x: e.clientX, y: e.clientY };
   });
 
   window.addEventListener('pointermove', (e) => {
     if (!isPanning) return;
-    panX = e.clientX - panStart.x;
-    panY = e.clientY - panStart.y;
-    applyTransform();
+    const dx = (e.clientX - panStart.x) * (viewBoxState.w / svg.clientWidth);
+    const dy = (e.clientY - panStart.y) * (viewBoxState.h / svg.clientHeight);
+    panStart = { x: e.clientX, y: e.clientY };
+    viewBoxState.x -= dx;
+    viewBoxState.y -= dy;
+    svg.setAttribute('viewBox', `${viewBoxState.x} ${viewBoxState.y} ${viewBoxState.w} ${viewBoxState.h}`);
   });
 
   window.addEventListener('pointerup', () => {
     isPanning = false;
   });
 
-  svgEl.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    const delta = e.deltaY < 0 ? 1.1 : 0.9;
-    zoomScale = Math.min(2.2, Math.max(0.55, zoomScale * delta));
-    applyTransform();
-  }, { passive: false });
+  document.getElementById('resetMapZoomBtn')?.addEventListener('click', () => {
+    viewBoxState = { x: 0, y: 0, w: 1000, h: 720 };
+    svg.setAttribute('viewBox', '0 0 1000 720');
+  });
 }
 
-export function animateNodeRemoval(nodeId, onDone) {
-  const svgEl = document.getElementById('growthMapSvg');
-  if (!svgEl) {
-    if (onDone) onDone();
-    return;
+export function animateNodeRemoval(nodeId, onComplete) {
+  const svg = document.getElementById('growthMapSvg');
+  const targets = svg ? svg.querySelectorAll(`[data-node-id="${nodeId}"], [data-edge-target="${nodeId}"]`) : [];
+  if (targets.length > 0) {
+    targets.forEach(el => el.classList.add('svg-retracting'));
+    setTimeout(() => {
+      if (typeof onComplete === 'function') onComplete();
+    }, 390);
+  } else if (typeof onComplete === 'function') {
+    onComplete();
   }
-  const targets = svgEl.querySelectorAll(`[data-node-id="${nodeId}"]`);
-  if (targets.length === 0) {
-    if (onDone) onDone();
-    return;
-  }
-  targets.forEach(el => el.classList.add('svg-retracting'));
-  setTimeout(() => {
-    if (onDone) onDone();
-  }, 400);
 }
 
-export function renderGrowthMap2D(tree, mutation = null, callbacks = {}) {
+export function renderGrowthMap2D(tree, skipMutationConsume = false) {
   const svg = document.getElementById('growthMapSvg');
   if (!svg || !tree) return;
-  bindPanZoom(svg);
+  currentTreeRef = tree;
 
   const metrics = computeGrowthMetrics(tree);
-  const cx = 500;
-  const groundY = 445;
+  const mutation = skipMutationConsume ? null : consumeLastMutation();
+  const focus = getCurrentInspection();
+  const tiers = tree.tiers || [];
 
-  const isAdded = (type, id) => mutation && mutation.action === 'add' && mutation.nodeType === type && mutation.nodeId === id;
-  const isPulsed = (type, id) => mutation && mutation.action === 'pulse' && mutation.nodeType === type && mutation.nodeId === id;
+  const trunkX = 500;
+  const groundY = 425;
+  const crownTopY = 125;
+  const trunkBottomY = 445;
 
-  let defs = `
+  const rootAnchors = {};
+  const tierAnchors = [];
+  const edgeSvg = [];
+  const nodeSvg = [];
+
+  // 1. MẶT ĐẤT & MẶT NƯỚC NGĂN CÁCH THÂN - RỄ
+  edgeSvg.push(`
     <defs>
-      <filter id="glowGold" x="-30%" y="-30%" width="160%" height="160%">
-        <feGaussianBlur stdDeviation="4" result="blur" />
-        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
-      </filter>
-      <filter id="glowPurple" x="-30%" y="-30%" width="160%" height="160%">
-        <feGaussianBlur stdDeviation="3.5" result="blur" />
-        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
-      </filter>
       <linearGradient id="trunkGrad" x1="0" y1="1" x2="0" y2="0">
         <stop offset="0%" stop-color="#78350f"/>
-        <stop offset="60%" stop-color="#9333ea"/>
+        <stop offset="55%" stop-color="#a855f7"/>
         <stop offset="100%" stop-color="#f59e0b"/>
       </linearGradient>
+      <linearGradient id="rootGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#0284c7"/>
+        <stop offset="100%" stop-color="#38bdf8"/>
+      </linearGradient>
     </defs>
-  `;
+    <line x1="60" y1="${groundY}" x2="940" y2="${groundY}" stroke="rgba(56, 189, 248, 0.32)" stroke-width="2" stroke-dasharray="6 6"/>
+    <text x="930" y="${groundY - 8}" text-anchor="end" fill="#94a3b8" font-size="11">▲ TẦNG THÂN &amp; NHÁNH HÀNH ĐỘNG (Click vào từng nhánh để soi)</text>
+    <text x="930" y="${groundY + 16}" text-anchor="end" fill="#38bdf8" font-size="11">▼ HỆ RỄ THÀNH TỰU NUÔI DƯỠNG (Click vào Rễ để xem nhánh nuôi)</text>
+  `);
 
-  let layers = `<g id="growthMapViewport" transform="translate(${panX}, ${panY}) scale(${zoomScale})">`;
-
-  // 1. ĐƯỜNG CHÂN TRỜI MẶT ĐẤT (PHÂN TÁCH TRÊN THÂN/NHÁNH & DƯỚI RỄ)
-  layers += `
-    <line x1="60" y1="${groundY}" x2="940" y2="${groundY}" stroke="rgba(16, 185, 129, 0.45)" stroke-width="2" stroke-dasharray="8 6"/>
-    <text x="80" y="${groundY - 8}" fill="#6ee7b7" font-size="11" font-weight="600">🌿 TẦNG TRÊN: THÂN & NHÁNH HÀNH ĐỘNG</text>
-    <text x="80" y="${groundY + 18}" fill="#fcd34d" font-size="11" font-weight="600">🏆 TẦNG DƯỚI: RỄ THÀNH TỰU & CỘT MỐC</text>
-  `;
-
-  // 2. TRỤC THÂN CHÍNH & CÁC TẦNG THÂN (T1 -> ĐỈNH NGỌN)
-  const tiers = tree.tiers || [];
-  const tierPositions = [];
-  const trunkTopY = 75;
-  const tierStepY = (groundY - trunkTopY) / Math.max(1, tiers.length);
-
-  layers += `<path d="M ${cx} ${groundY} L ${cx} ${trunkTopY}" stroke="url(#trunkGrad)" stroke-width="14" stroke-linecap="round" opacity="0.85"/>`;
+  // 2. VẼ THÂN CHÍNH & CÁC TẦNG PHÂN CẤP
+  const unlockedTopY = groundY - ((metrics.currentTierIndex + 1) / Math.max(1, tiers.length)) * (groundY - crownTopY);
+  edgeSvg.push(`
+    <line x1="${trunkX}" y1="${trunkBottomY}" x2="${trunkX}" y2="${crownTopY}" stroke="rgba(148, 163, 184, 0.22)" stroke-width="16" stroke-linecap="round"/>
+    <line x1="${trunkX}" y1="${trunkBottomY}" x2="${trunkX}" y2="${unlockedTopY}" stroke="url(#trunkGrad)" stroke-width="16" stroke-linecap="round"/>
+  `);
 
   tiers.forEach((tier, idx) => {
-    const ty = groundY - (idx + 0.72) * tierStepY;
+    const ratio = (idx + 1) / tiers.length;
+    const ty = groundY - ratio * (groundY - crownTopY);
     const unlocked = idx <= metrics.currentTierIndex;
-    tierPositions.push({ id: tier.id, x: cx, y: ty, unlocked });
+    tierAnchors.push({ x: trunkX, y: ty, unlocked });
 
-    const ringColor = unlocked ? '#fbbf24' : '#475569';
-    const fillBg = unlocked ? 'rgba(120, 53, 15, 0.88)' : 'rgba(15, 23, 42, 0.9)';
-    const filterAttr = unlocked ? 'filter="url(#glowGold)"' : '';
-
-    layers += `
-      <g class="map-interactive-node" data-node-id="${tier.id}" ${filterAttr}>
-        <rect x="${cx - 110}" y="${ty - 16}" width="220" height="32" rx="16" fill="${fillBg}" stroke="${ringColor}" stroke-width="${unlocked ? 2.2 : 1.2}"/>
-        <text x="${cx}" y="${ty + 4}" text-anchor="middle" fill="${unlocked ? '#fef3c7' : '#94a3b8'}" font-size="11.5" font-weight="700">
-          ${unlocked ? '👑' : '🔒'} ${tier.name.split(':')[0]} (Cần ${tier.requiredRoots || 1} Rễ)
+    nodeSvg.push(`
+      <g data-node-id="${tier.id}" class="svg-grow-node">
+        <circle cx="${trunkX}" cy="${ty}" r="${unlocked ? 14 : 10}" fill="${unlocked ? '#f59e0b' : '#1e293b'}" stroke="${unlocked ? '#fef08a' : '#64748b'}" stroke-width="2.5"/>
+        <text x="${trunkX}" y="${ty + 4}" text-anchor="middle" fill="${unlocked ? '#0f172a' : '#cbd5e1'}" font-size="10" font-weight="bold">T${idx + 1}</text>
+        <rect x="${trunkX - 78}" y="${ty - 28}" width="156" height="17" rx="8" fill="rgba(15,23,42,0.88)" stroke="${unlocked ? 'rgba(251,191,36,0.6)' : 'rgba(148,163,184,0.3)'}"/>
+        <text x="${trunkX}" y="${ty - 16}" text-anchor="middle" fill="${unlocked ? '#fde68a' : '#94a3b8'}" font-size="10" font-weight="600">
+          ${unlocked ? '👑' : '🔒'} ${escapeXml(truncate(tier.name, 22))}
         </text>
       </g>
-    `;
+    `);
   });
 
-  // 3. KHO RỄ THÀNH TỰU PHÍA DƯỚI MẶT ĐẤT
+  // 3. VẼ RỄ CỌC TRUNG TÂM & CÁC RỄ THÀNH TỰU BÊN DƯỚI
+  edgeSvg.push(`
+    <path d="M ${trunkX} ${trunkBottomY} L ${trunkX} 675" stroke="url(#rootGrad)" stroke-width="9" stroke-linecap="round"/>
+  `);
+  nodeSvg.push(`
+    <g>
+      <rect x="${trunkX - 95}" y="665" width="190" height="24" rx="12" fill="#0f172a" stroke="#fbbf24" stroke-width="1.5"/>
+      <text x="${trunkX}" y="681" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="bold">💎 RỄ CỌC: MỤC TIÊU CẢ ĐỜI</text>
+    </g>
+  `);
+
   const roots = tree.roots || [];
-  const rootCoordMap = new Map();
-  const rootSpan = Math.min(760, Math.max(240, roots.length * 145));
-  const rootStartX = cx - rootSpan / 2;
-
   roots.forEach((root, idx) => {
-    const rx = roots.length === 1 ? cx : rootStartX + (idx / (roots.length - 1)) * rootSpan;
-    const ry = groundY + 105 + (idx % 2) * 34;
-    rootCoordMap.set(root.id, { x: rx, y: ry, root });
+    const side = idx % 2 === 0 ? -1 : 1;
+    const rank = Math.floor(idx / 2);
+    const startY = 470 + Math.min(130, rank * 36);
+    const rx = trunkX + side * (165 + (rank % 2) * 85);
+    const ry = 515 + rank * 52;
+    rootAnchors[root.id] = { x: rx, y: ry };
 
-    const animPathClass = isAdded('root', root.id) ? 'svg-grow-path' : '';
-    const animNodeClass = (isAdded('root', root.id) || isPulsed('root', root.id)) ? 'svg-grow-node' : '';
-    const strokeColor = root.unlocked ? '#f59e0b' : '#38bdf8';
-    const dPath = `M ${cx} ${groundY} C ${cx} ${groundY + 45}, ${rx} ${ry - 45}, ${rx} ${ry}`;
+    const isFocusedRoot = focus && (
+      (focus.type === 'root' && focus.rootId === root.id) ||
+      (focus.type !== 'root' && focus.targetRootId === root.id)
+    );
+    const isDimmed = focus && !isFocusedRoot;
 
-    layers += `
-      <g class="map-interactive-node ${animNodeClass}" data-node-id="${root.id}" data-action="toggle-root" style="cursor:pointer;">
-        <path d="${dPath}" fill="none" stroke="${strokeColor}" stroke-width="${root.unlocked ? 3.5 : 2}" class="${animPathClass}" style="--dash-len: 260;"/>
-        <rect x="${rx - 78}" y="${ry - 18}" width="156" height="36" rx="10"
-              fill="${root.unlocked ? 'rgba(120, 53, 15, 0.92)' : 'rgba(15, 23, 42, 0.92)'}"
-              stroke="${strokeColor}" stroke-width="1.8" ${root.unlocked ? 'filter="url(#glowGold)"' : ''}/>
-        <text x="${rx}" y="${ry - 2}" text-anchor="middle" fill="#f8fafc" font-size="10.5" font-weight="700">
-          ${root.unlocked ? '🏆' : '🌱'} ${root.text.slice(0, 18)}${root.text.length > 18 ? '…' : ''}
+    const isNewRoot = mutation?.action === 'add' && mutation?.nodeId === root.id;
+    const d = `M ${trunkX} ${startY} C ${trunkX + side * 70} ${startY + 25}, ${rx - side * 50} ${ry - 10}, ${rx} ${ry}`;
+
+    edgeSvg.push(`
+      <path data-edge-target="${root.id}" d="${d}" fill="none"
+        stroke="${root.unlocked ? '#fbbf24' : '#38bdf8'}"
+        stroke-width="${isFocusedRoot ? 5.5 : (root.unlocked ? 3.5 : 2.2)}"
+        opacity="${isDimmed ? 0.25 : 1}"
+        class="${isNewRoot ? 'svg-grow-path' : ''}" style="--dash-len: 280"/>
+    `);
+
+    nodeSvg.push(`
+      <g data-node-id="${root.id}" data-inspect-type="root" data-root-id="${root.id}"
+         opacity="${isDimmed ? 0.35 : 1}" style="cursor:pointer;"
+         class="${isNewRoot ? 'svg-grow-node' : ''}">
+        <rect x="${rx - 86}" y="${ry - 18}" width="172" height="36" rx="10"
+          fill="${root.unlocked ? 'rgba(120, 53, 15, 0.94)' : 'rgba(15, 23, 42, 0.94)'}"
+          stroke="${isFocusedRoot ? '#ffffff' : (root.unlocked ? '#fbbf24' : '#38bdf8')}"
+          stroke-width="${isFocusedRoot ? 2.6 : 1.6}"/>
+        <text x="${rx}" y="${ry - 2}" text-anchor="middle" fill="${root.unlocked ? '#fef08a' : '#e0f2fe'}" font-size="11" font-weight="bold">
+          ${root.unlocked ? '🏆' : '🔒'} ${escapeXml(truncate(root.text, 20))}
         </text>
-        <text x="${rx}" y="${ry + 11}" text-anchor="middle" fill="${root.unlocked ? '#fde68a' : '#7dd3fc'}" font-size="9.5">
-          ${root.unlocked ? 'Đã mở khóa' : `Đang nuôi: ${root.progress || 0}%`}
+        <text x="${rx}" y="${ry + 12}" text-anchor="middle" fill="#94a3b8" font-size="9.5">
+          Nuôi: ${root.linkedCount || 0} nhánh • ${root.progress || 0}% (Click soi)
         </text>
       </g>
-    `;
+    `);
   });
 
-  // 4. HỆ THỐNG NHÁNH (CON ĐƯỜNG -> GIAI ĐOẠN -> THÓI QUEN) & DÂY DẪN NĂNG LƯỢNG TỚI RỄ
+  // 4. VẼ CÁC CÀNH LỚN -> NHÁNH GIAI ĐOẠN -> LÁ THÓI QUEN
   const paths = tree.paths || [];
   paths.forEach((path, pIdx) => {
-    const isLeft = pIdx % 2 === 0;
-    const tierAnchor = tierPositions[Math.min(tierPositions.length - 1, path.tierIndex || 0)] || { x: cx, y: groundY - 90 };
-    const dir = isLeft ? -1 : 1;
-    const levelIndex = Math.floor(pIdx / 2);
-    const branchEndX = cx + dir * (215 + levelIndex * 35);
-    const branchEndY = Math.max(95, tierAnchor.y - 18 - levelIndex * 24);
+    const side = pIdx % 2 === 0 ? -1 : 1;
+    const rank = Math.floor(pIdx / 2);
+    const tierAnchor = tierAnchors[Math.min(tierAnchors.length - 1, path.tierIndex || 0)] || { x: trunkX, y: 360 };
+    const px = trunkX + side * (185 + rank * 35);
+    const py = Math.max(95, tierAnchor.y - 28 - rank * 65);
 
-    const pathGrowCls = isAdded('path', path.id) ? 'svg-grow-path' : '';
-    const pathNodeCls = isAdded('path', path.id) ? 'svg-grow-node' : '';
-    const branchD = `M ${cx} ${tierAnchor.y} Q ${(cx + branchEndX) / 2} ${tierAnchor.y - 25}, ${branchEndX} ${branchEndY}`;
+    const isFocusPath = focus && focus.pathId === path.id;
+    const isDimmedPath = focus && focus.type !== 'root' && !isFocusPath;
+    const isNewPath = mutation?.action === 'add' && mutation?.nodeId === path.id;
+    const pathD = `M ${trunkX} ${tierAnchor.y} Q ${trunkX + side * 85} ${tierAnchor.y - 10}, ${px} ${py}`;
 
-    layers += `
-      <g data-node-id="${path.id}" class="${pathNodeCls}">
-        <path d="${branchD}" fill="none" stroke="#c084fc" stroke-width="4" stroke-linecap="round" class="${pathGrowCls}" style="--dash-len: 300;"/>
-        <rect x="${branchEndX - 74}" y="${branchEndY - 14}" width="148" height="28" rx="14" fill="rgba(88, 28, 135, 0.92)" stroke="#e879f9" stroke-width="1.5"/>
-        <text x="${branchEndX}" y="${branchEndY + 4}" text-anchor="middle" fill="#fae8ff" font-size="10.5" font-weight="700">
-          🌳 ${path.name.slice(0, 17)}${path.name.length > 17 ? '…' : ''}
+    edgeSvg.push(`
+      <path data-edge-target="${path.id}" d="${pathD}" fill="none" stroke="#c084fc"
+        stroke-width="${isFocusPath ? 5.5 : 4}" opacity="${isDimmedPath ? 0.25 : 1}"
+        class="${isNewPath ? 'svg-grow-path' : ''}" style="--dash-len: 260"/>
+    `);
+
+    nodeSvg.push(`
+      <g data-node-id="${path.id}" data-inspect-type="path" data-path-id="${path.id}"
+         opacity="${isDimmedPath ? 0.35 : 1}" style="cursor:pointer;"
+         class="${isNewPath ? 'svg-grow-node' : ''}">
+        <rect x="${px - 76}" y="${py - 16}" width="152" height="32" rx="9" fill="#2e1065"
+          stroke="${isFocusPath && focus.type === 'path' ? '#ffffff' : '#c084fc'}"
+          stroke-width="${isFocusPath && focus.type === 'path' ? 2.5 : 1.5}"/>
+        <text x="${px}" y="${py + 4}" text-anchor="middle" fill="#f3e8ff" font-size="11" font-weight="bold">
+          🌳 ${escapeXml(truncate(path.name, 19))}
         </text>
       </g>
-    `;
+    `);
 
-    // Vẽ các Giai đoạn & Thói quen mọc từ Cành lớn
+    // 4B. NHÁNH GIAI ĐOẠN (CHỈ HIỆN RÕ CÁC KHÚC)
     (path.stages || []).forEach((stage, sIdx) => {
-      const sx = branchEndX + dir * (95 + (sIdx % 2) * 30);
-      const sy = branchEndY - 42 + sIdx * 56;
-      const stageGrowCls = isAdded('stage', stage.id) ? 'svg-grow-path' : '';
-      const stageNodeCls = (isAdded('stage', stage.id) || isPulsed('stage', stage.id)) ? 'svg-grow-node' : '';
-      const stageColor = stage.done ? '#34d399' : '#a855f7';
+      const sx = px + side * (135 + (sIdx % 2) * 24);
+      const sy = py - 35 + sIdx * 54;
+      const isNewStage = mutation?.action === 'add' && mutation?.nodeId === stage.id;
+      const isFocusStage = focus && focus.stageId === stage.id;
+      const stageD = `M ${px} ${py} C ${px + side * 65} ${py}, ${sx - side * 55} ${sy}, ${sx} ${sy}`;
 
-      layers += `
-        <g data-node-id="${stage.id}" class="${stageNodeCls}">
-          <path d="M ${branchEndX} ${branchEndY} Q ${(branchEndX + sx) / 2} ${sy}, ${sx} ${sy}" fill="none" stroke="${stageColor}" stroke-width="2.5" class="${stageGrowCls}" style="--dash-len: 180;"/>
-          <circle cx="${sx}" cy="${sy}" r="13" fill="${stage.done ? '#065f46' : '#3b0764'}" stroke="${stageColor}" stroke-width="2"/>
-          <text x="${sx}" y="${sy + 4}" text-anchor="middle" fill="#fff" font-size="11">${stage.done ? '✓' : '🌿'}</text>
-          <text x="${sx}" y="${sy - 17}" text-anchor="middle" fill="#e2e8f0" font-size="9.5" font-weight="600">${stage.name.slice(0, 16)}</text>
+      edgeSvg.push(`
+        <path data-edge-target="${stage.id}" d="${stageD}" fill="none"
+          stroke="${stage.done ? '#34d399' : '#a855f7'}"
+          stroke-width="${isFocusStage ? 4.2 : 2.6}" opacity="${isDimmedPath ? 0.25 : 1}"
+          class="${isNewStage ? 'svg-grow-path' : ''}" style="--dash-len: 200"/>
+      `);
+
+      nodeSvg.push(`
+        <g data-node-id="${stage.id}" data-inspect-type="stage"
+           data-path-id="${path.id}" data-stage-id="${stage.id}" data-target-root="${stage.targetRootId || ''}"
+           opacity="${isDimmedPath ? 0.35 : 1}" style="cursor:pointer;"
+           class="${isNewStage ? 'svg-grow-node' : ''}">
+          <rect x="${sx - 66}" y="${sy - 14}" width="132" height="28" rx="8"
+            fill="${stage.done ? '#064e3b' : '#1e1b4b'}"
+            stroke="${isFocusStage ? '#ffffff' : (stage.done ? '#34d399' : '#a855f7')}"
+            stroke-width="${isFocusStage ? 2.4 : 1.4}"/>
+          <text x="${sx}" y="${sy + 4}" text-anchor="middle" fill="#f8fafc" font-size="10.5" font-weight="600">
+            ${stage.done ? '✅' : '🌿'} Khúc ${sIdx + 1}: ${escapeXml(truncate(stage.name, 13))}
+          </text>
         </g>
-      `;
+      `);
 
-      // Dây dẫn năng lượng từ Giai đoạn -> Rễ mục tiêu
-      if (stage.targetRootId && rootCoordMap.has(stage.targetRootId)) {
-        const rPos = rootCoordMap.get(stage.targetRootId);
-        layers += `<path d="M ${sx} ${sy + 13} C ${sx} ${groundY}, ${rPos.x} ${groundY}, ${rPos.x} ${rPos.y - 18}" fill="none" stroke="rgba(251, 191, 36, 0.35)" stroke-width="1.4" stroke-dasharray="4 4"/>`;
+      // ĐƯỜNG DẪN NĂNG LƯỢNG TỪ GIAI ĐOẠN -> RỄ ĐÍCH
+      if (stage.targetRootId && rootAnchors[stage.targetRootId]) {
+        const ra = rootAnchors[stage.targetRootId];
+        const highlightLink = isFocusStage || (focus?.type === 'root' && focus.rootId === stage.targetRootId);
+        edgeSvg.push(`
+          <path data-edge-target="${stage.id}"
+            d="M ${sx} ${sy + 14} C ${sx} ${groundY}, ${ra.x} ${groundY}, ${ra.x} ${ra.y - 18}"
+            fill="none" stroke="${stage.done ? 'rgba(52,211,153,0.65)' : 'rgba(56,189,248,0.45)'}"
+            stroke-width="${highlightLink ? 2.8 : 1.4}" stroke-dasharray="4 4"/>
+        `);
       }
 
-      // Thói quen con mọc từ Giai đoạn
+      // 4C. LÁ THÓI QUEN
       (stage.habits || []).forEach((habit, hIdx) => {
-        const hx = sx + dir * 72;
-        const hy = sy - 18 + hIdx * 34;
-        const hGrowCls = isAdded('habit', habit.id) ? 'svg-grow-path' : '';
-        const hNodeCls = (isAdded('habit', habit.id) || isPulsed('habit', habit.id)) ? 'svg-grow-node' : '';
+        const hx = sx + side * 95;
+        const hy = sy - 14 + hIdx * 28;
+        const isNewHabit = mutation?.action === 'add' && mutation?.nodeId === habit.id;
+        const isFocusHabit = focus && focus.type === 'habit' && focus.habitId === habit.id;
 
-        layers += `
-          <g class="map-interactive-node ${hNodeCls}" data-node-id="${habit.id}" data-action="tick-habit" data-path-id="${path.id}" data-stage-id="${stage.id}" style="cursor:pointer;">
-            <line x1="${sx}" y1="${sy}" x2="${hx}" y2="${hy}" stroke="#38bdf8" stroke-width="1.8" class="${hGrowCls}" style="--dash-len: 110;"/>
-            <rect x="${hx - 48}" y="${hy - 11}" width="96" height="22" rx="11" fill="rgba(12, 74, 110, 0.92)" stroke="#38bdf8" stroke-width="1.2"/>
-            <text x="${hx}" y="${hy + 3}" text-anchor="middle" fill="#e0f2fe" font-size="9">
-              🌱 ${habit.name.slice(0, 10)} (${habit.freqCount}/${habit.targetFreq})
+        edgeSvg.push(`
+          <line data-edge-target="${habit.id}" x1="${sx + side * 66}" y1="${sy}" x2="${hx - side * 44}" y2="${hy}"
+            stroke="#38bdf8" stroke-width="${isFocusHabit ? 2.8 : 1.6}" opacity="${isDimmedPath ? 0.25 : 1}"
+            class="${isNewHabit ? 'svg-grow-path' : ''}" style="--dash-len: 90"/>
+        `);
+
+        nodeSvg.push(`
+          <g data-node-id="${habit.id}" data-inspect-type="habit"
+             data-path-id="${path.id}" data-stage-id="${stage.id}" data-habit-id="${habit.id}" data-target-root="${habit.targetRootId || ''}"
+             opacity="${isDimmedPath ? 0.35 : 1}" style="cursor:pointer;"
+             class="${isNewHabit ? 'svg-grow-node' : ''}">
+            <rect x="${hx - 46}" y="${hy - 11}" width="92" height="22" rx="11" fill="#0f172a"
+              stroke="${isFocusHabit ? '#ffffff' : '#38bdf8'}" stroke-width="${isFocusHabit ? 2.2 : 1.2}"/>
+            <text x="${hx}" y="${hy + 3.5}" text-anchor="middle" fill="#e0f2fe" font-size="9.5">
+              🌱 ${escapeXml(truncate(habit.name, 9))} (${habit.freqCount}/${habit.targetFreq})
             </text>
           </g>
-        `;
+        `);
 
-        if (habit.targetRootId && rootCoordMap.has(habit.targetRootId)) {
-          const rPos = rootCoordMap.get(habit.targetRootId);
-          layers += `<path d="M ${hx} ${hy + 11} C ${hx} ${groundY + 10}, ${rPos.x} ${groundY - 10}, ${rPos.x} ${rPos.y - 18}" fill="none" stroke="rgba(56, 189, 248, 0.35)" stroke-width="1.3" stroke-dasharray="3 4"/>`;
+        if (habit.targetRootId && rootAnchors[habit.targetRootId]) {
+          const ra = rootAnchors[habit.targetRootId];
+          const highlightLink = isFocusHabit || (focus?.type === 'root' && focus.rootId === habit.targetRootId);
+          edgeSvg.push(`
+            <path data-edge-target="${habit.id}"
+              d="M ${hx} ${hy + 11} C ${hx} ${groundY + 15}, ${ra.x} ${groundY + 15}, ${ra.x} ${ra.y - 18}"
+              fill="none" stroke="rgba(192, 132, 252, 0.55)"
+              stroke-width="${highlightLink ? 2.5 : 1.2}" stroke-dasharray="3 4"/>
+          `);
         }
       });
     });
   });
 
-  layers += `</g>`;
-  svg.innerHTML = defs + layers;
+  svg.innerHTML = edgeSvg.join('') + nodeSvg.join('');
 
-  // Gắn sự kiện click trực tiếp trên các node của Bản đồ 2D
-  svg.querySelectorAll('[data-action="toggle-root"]').forEach(el => {
-    el.addEventListener('click', () => {
-      const rootId = el.getAttribute('data-node-id');
-      if (callbacks.onToggleRoot) callbacks.onToggleRoot(rootId);
+  // Gắn sự kiện click mở Bảng phân khúc cho từng node SVG
+  svg.querySelectorAll('[data-inspect-type]').forEach(el => {
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const type = el.getAttribute('data-inspect-type');
+      showNodeInspector({
+        type,
+        pathId: el.getAttribute('data-path-id') || null,
+        stageId: el.getAttribute('data-stage-id') || null,
+        habitId: el.getAttribute('data-habit-id') || null,
+        rootId: el.getAttribute('data-root-id') || null,
+        targetRootId: el.getAttribute('data-target-root') || null
+      });
     });
   });
 
-  svg.querySelectorAll('[data-action="tick-habit"]').forEach(el => {
-    el.addEventListener('click', () => {
-      const pId = el.getAttribute('data-path-id');
-      const sId = el.getAttribute('data-stage-id');
-      const hId = el.getAttribute('data-node-id');
-      if (callbacks.onTickHabit) callbacks.onTickHabit(pId, sId, hId);
-    });
-  });
+  // Nếu bảng soi đang mở thì cập nhật số liệu mới nhất ngay
+  refreshNodeInspector();
 }
