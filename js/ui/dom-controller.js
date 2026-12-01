@@ -38,7 +38,7 @@ export function bindUIEvents(onToggleDayNight) {
   // 1. Nhập Thành Tựu Mới (Rễ cây)
   const rootInput = document.getElementById('rootInput');
   const handleAddRoot = () => {
-    if (!rootInput.value.trim()) return;
+    if (!rootInput || !rootInput.value.trim()) return;
     const item = addAchievementRoot(rootInput.value);
     if (item) logCommandMessage(`🏆 Thành tựu "${item.text}" đã bám rễ sâu — Tăng tốc độ vươn tầng!`);
     rootInput.value = '';
@@ -49,7 +49,7 @@ export function bindUIEvents(onToggleDayNight) {
   // 2. Nhập Con Đường Công Việc Mới (Cành Lớn)
   const branchInput = document.getElementById('branchInput');
   const handleAddPath = () => {
-    if (!branchInput.value.trim()) return;
+    if (!branchInput || !branchInput.value.trim()) return;
     const path = addWorkPath(branchInput.value, 0);
     if (path) logCommandMessage(`🌳 Đã mở Cành Lớn mới: "${path.name}"`);
     branchInput.value = '';
@@ -60,6 +60,7 @@ export function bindUIEvents(onToggleDayNight) {
   // 3. Thanh Terminal lệnh nhanh
   const cmdInput = document.getElementById('cmdInput');
   const handleCmdSubmit = () => {
+    if (!cmdInput) return;
     const feedback = executeCommand(cmdInput.value);
     logCommandMessage(feedback);
     cmdInput.value = '';
@@ -115,20 +116,21 @@ export function renderUI(appState, tree) {
   document.getElementById('streakCount').textContent = appState.streak;
   document.getElementById('goalTitle').textContent = tree.name;
 
-  // Hiển thị thông tin Phân Tầng & Tốc độ phát triển ngay trên HUD
   document.getElementById('goalDates').textContent = `🏛️ ${metrics.currentTierName}`;
   document.getElementById('goalCountdown').textContent = metrics.isCrownReached
     ? `👑 Đã chạm đỉnh ngọn (Ngừng cao thêm)`
-    : `⚡ Tốc độ: ${metrics.velocityLabel} • Dự kiến chạm ngọn: ${metrics.estimatedDaysToCrown} ngày`;
+    : `⚡ Tốc độ: ${metrics.velocityLabel} • Còn ~${metrics.estimatedDaysToCrown} ngày`;
   document.getElementById('rootDepthLabel').textContent = `🏆 Rễ thành tựu: ${tree.roots.length} nhánh (${metrics.rootPower}%)`;
 
   document.getElementById('progressText').textContent = `${metrics.totalProgress}%`;
   document.getElementById('progressBar').style.height = `${metrics.totalProgress}%`;
 
-  // =====================================================================
+  const deadlineEl = document.getElementById('editDeadline');
+  if (deadlineEl && tree.deadline) deadlineEl.value = tree.deadline;
+
   // KHỐI 1 (SIDEBAR): RỄ CÂY = THÀNH TỰU ĐÃ ĐẠT ĐƯỢC
-  // =====================================================================
-  if (rootInput) rootInput.placeholder = 'VD: Đạt chứng chỉ, Xong dự án đầu tay...';
+  const rootInputEl = document.getElementById('rootInput');
+  if (rootInputEl) rootInputEl.placeholder = 'VD: Đạt chứng chỉ, Xong dự án đầu tay...';
   document.getElementById('rootCountBadge').textContent = `${tree.roots.length} thành tựu`;
 
   const rootList = document.getElementById('rootList');
@@ -149,11 +151,9 @@ export function renderUI(appState, tree) {
     rootList.appendChild(li);
   });
 
-  // =====================================================================
-  // KHỐI 2 (SIDEBAR): CÀNH LỚN (Con đường) -> NHÁNH (Giai đoạn) -> NHÁNH NHỎ (Thói quen & Tần suất)
-  // =====================================================================
-  const branchInput = document.getElementById('branchInput');
-  if (branchInput) branchInput.placeholder = 'Mở Cành Lớn (Con đường công việc mới)...';
+  // KHỐI 2 (SIDEBAR): CÀNH LỚN -> NHÁNH GIAI ĐOẠN -> NHÁNH NHỎ THÓI QUEN
+  const branchInputEl = document.getElementById('branchInput');
+  if (branchInputEl) branchInputEl.placeholder = 'Mở Cành Lớn (Con đường công việc mới)...';
   document.getElementById('branchCountBadge').textContent = `${metrics.doneStages}/${metrics.totalStages} giai đoạn`;
 
   const branchList = document.getElementById('branchList');
@@ -168,7 +168,6 @@ export function renderUI(appState, tree) {
     pathCard.style.background = 'rgba(30, 27, 54, 0.9)';
     pathCard.style.border = '1px solid rgba(192, 132, 252, 0.35)';
 
-    // Tiêu đề Cành Lớn (Con đường)
     const pathHeader = document.createElement('div');
     pathHeader.style.display = 'flex';
     pathHeader.style.justifyContent = 'space-between';
@@ -207,7 +206,6 @@ export function renderUI(appState, tree) {
     pathHeader.append(pathTitle, pathActions);
     pathCard.appendChild(pathHeader);
 
-    // Danh sách Nhánh Vừa (Các giai đoạn của công việc)
     (path.stages || []).forEach((stage, sIdx) => {
       const stageBox = document.createElement('div');
       stageBox.style.marginLeft = '10px';
@@ -262,7 +260,6 @@ export function renderUI(appState, tree) {
       stageRow.append(stageLabel, stageBtns);
       stageBox.appendChild(stageRow);
 
-      // Danh sách Nhánh Nhỏ (Thói quen & Tần suất thực hiện)
       (stage.habits || []).forEach(habit => {
         const habitRow = document.createElement('div');
         habitRow.style.marginLeft = '12px';
