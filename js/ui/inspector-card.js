@@ -1,46 +1,24 @@
-// --- THẺ CHI TIẾT NHÁNH NỔI KHI CLICK TRỰC TIẾP TRÊN ĐẠI THỤ 3D ---
+// --- NHÁNH GIAO DIỆN: BẢNG SOI PHÂN KHÚC & LỊCH SỬ HÀNH ĐỘNG KHI CLICK NHÁNH / RỄ ---
 
 import {
   getActiveTree,
-  computeGrowthMetrics,
+  toggleRootUnlocked,
   toggleWorkStage,
   tickHabitFrequency,
   addWorkStage,
   addStageHabit
 } from '../core/state.js';
-import { getLifeGoalText } from '../graphics/tree-builder.js';
 
-let cardEl = null;
-let currentMeta = null;
-let onDataMutated = null;
+let inspectorEl = null;
+let currentSelection = null; // { type: 'path'|'stage'|'habit'|'root', pathId, stageId, habitId, rootId }
+let onFocusChangeCallback = null;
 
-function ensureCardElement() {
-  if (cardEl) return cardEl;
-  const container = document.querySelector('.canvas-container');
-  if (!container) return null;
+export function setInspectorFocusCallback(cb) {
+  onFocusChangeCallback = cb;
+}
 
-  cardEl = document.createElement('div');
-  cardEl.id = 'treeNodeInspector';
-  cardEl.style.cssText = [
-    'position: absolute',
-    'bottom: 58px',
-    'left: 16px',
-    'z-index: 30',
-    'width: 310px',
-    'max-width: calc(100% - 32px)',
-    'background: rgba(15, 23, 42, 0.92)',
-    'backdrop-filter: blur(12px)',
-    'border: 1.5px solid rgba(192, 132, 252, 0.55)',
-    'border-radius: 14px',
-    'padding: 12px 14px',
-    'color: #f8fafc',
-    'box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55)',
-    'display: none',
-    'font-size: 0.84rem'
-  ].join(';');
-
-  container.appendChild(cardEl);
-  return cardEl;
+export function getCurrentInspection() {
+  return currentSelection;
 }
 
 function escapeHtml(str) {
@@ -50,166 +28,240 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;');
 }
 
-export function hideNodeInspector() {
-  currentMeta = null;
-  if (cardEl) cardEl.style.display = 'none';
+function ensureInspectorElement() {
+  if (inspectorEl) return inspectorEl;
+  const container = document.querySelector('.canvas-container');
+  if (!container) return null;
+
+  inspectorEl = document.createElement('div');
+  inspectorEl.id = 'nodeInspectorCard';
+  inspectorEl.className = 'node-inspector-panel';
+  container.appendChild(inspectorEl);
+  return inspectorEl;
 }
 
-export function showNodeInspector(meta, refreshCallback) {
-  const el = ensureCardElement();
-  if (!el || !meta) return;
-  currentMeta = meta;
-  if (refreshCallback) onDataMutated = refreshCallback;
+export function hideNodeInspector() {
+  currentSelection = null;
+  if (inspectorEl) inspectorEl.classList.remove('active');
+  if (typeof onFocusChangeCallback === 'function') onFocusChangeCallback(null);
+}
 
+export function refreshNodeInspector() {
+  if (!currentSelection) return;
+  showNodeInspector(currentSelection, true);
+}
+
+export function showNodeInspector(selection, isRefresh = false) {
+  const el = ensureInspectorElement();
   const tree = getActiveTree();
-  if (!tree) return;
+  if (!el || !tree || !selection) return;
 
-  let badge = '🌿 Chi tiết Đại Thụ';
-  let title = meta.title || '';
-  let bodyHtml = '';
+  currentSelection = selection;
+  if (!isRefresh && typeof onFocusChangeCallback === 'function') {
+    onFocusChangeCallback(selection);
+  }
 
-  if (meta.type === 'taproot') {
-    badge = '💎 RỄ CỌC — MỤC TIÊU CUỘC ĐỜI';
-    title = getLifeGoalText();
-    bodyHtml = `
-      <p style="color:#cbd5e1; margin: 6px 0 10px; line-height: 1.45;">
-        Gốc rễ sâu nhất neo giữ toàn bộ Đại Thụ Tử Đằng. Mọi thành tựu và thói quen hằng ngày đều nuôi dưỡng mục tiêu tối thượng này.
-      </p>
-      <button id="inspEditLifeGoal" class="btn-sm" style="background: rgba(251, 191, 36, 0.2); border: 1px solid #fbbf24; color: #fde68a; width: 100%;">
-        ✏️ Đổi Mục tiêu cuộc đời trên thanh trên
-      </button>
-    `;
-  } else if (meta.type === 'root') {
-    const rootObj = (tree.roots || []).find(r => r.id === meta.rootId);
-    badge = '🏆 RỄ THÀNH TỰU (TĂNG TỐC ĐỘ)';
-    title = rootObj ? rootObj.text : meta.title;
-    bodyHtml = `
-      <div style="color:#fde68a; margin: 6px 0;">📅 Ngày đạt được: <strong>${escapeHtml(rootObj?.date || meta.date || 'Đã ghi nhận')}</strong></div>
-      <p style="color:#94a3b8; font-size:0.78rem; margin: 4px 0 0;">
-        Mỗi rễ thành tựu giúp Đại Thụ hấp thụ linh khí mạnh hơn và rút ngắn thời gian vươn tới Đỉnh Ngọn.
-      </p>
-    `;
-  } else if (meta.type === 'tier') {
-    const metrics = computeGrowthMetrics(tree);
-    const tier = (tree.tiers || [])[meta.tierIndex];
-    badge = meta.isUnlocked ? '🏛️ TẦNG THÂN ĐÃ MỞ KHÓA' : '🔒 TẦNG THÂN CHƯA CHẠM TỚI';
-    title = tier ? tier.name : meta.title;
-    bodyHtml = `
-      <div style="color:#fde68a; margin: 6px 0;">Mốc chiều cao yêu cầu: <strong>${tier ? tier.threshold : meta.threshold}%</strong> (Hiện tại: <strong>${metrics.totalProgress}%</strong>)</div>
-      <p style="color:#cbd5e1; font-size:0.78rem; margin: 4px 0 0;">
-        Các tầng bên dưới luôn giữ nguyên vẹn và nở hoa rực rỡ khi cây tiếp tục vươn lên đỉnh ngọn.
-      </p>
-    `;
-  } else if (meta.type === 'path') {
-    const path = (tree.paths || []).find(p => p.id === meta.pathId);
-    if (!path) return hideNodeInspector();
-    const doneStages = path.stages.filter(s => s.done).length;
-    badge = '🌳 CÀNH LỚN (CON ĐƯỜNG)';
-    title = path.name;
+  let html = '';
 
-    const stageItems = path.stages.map(st => `
-      <li style="display:flex; justify-content:space-between; align-items:center; padding: 4px 0; border-bottom: 1px solid rgba(148,163,184,0.15);">
-        <span>${st.done ? '🪻' : '🌿'} ${escapeHtml(st.name)}</span>
-        <button class="btn-sm" data-insp-toggle-stage="${st.id}" style="padding: 2px 7px; font-size: 0.72rem;">
-          ${st.done ? 'Mở lại' : 'Xong'}
-        </button>
-      </li>
-    `).join('');
+  // --- TRƯỜNG HỢP 1: CLICK VÀO RỄ THÀNH TỰU ---
+  if (selection.type === 'root') {
+    const root = tree.roots.find(r => r.id === selection.rootId);
+    if (!root) return hideNodeInspector();
 
-    bodyHtml = `
-      <div style="color:#e9d5ff; margin: 4px 0 8px;">Tiến độ: <strong>${doneStages}/${path.stages.length}</strong> giai đoạn hoàn thành</div>
-      <ul style="list-style:none; padding:0; margin:0 0 8px; max-height: 120px; overflow-y:auto;">${stageItems || '<li style="color:#94a3b8;">Chưa có giai đoạn nào</li>'}</ul>
-      <div style="display:flex; gap:6px;">
-        <input id="inspNewStageInput" type="text" placeholder="Thêm nhánh giai đoạn mới..." style="flex:1; padding:5px 8px; border-radius:8px; border:1px solid rgba(148,163,184,0.35); background:rgba(15,23,42,0.8); color:#fff; font-size:0.78rem;" />
-        <button id="inspAddStageBtn" class="primary btn-sm">+ Nhánh</button>
+    const feeders = [];
+    tree.paths.forEach(p => {
+      p.stages.forEach(s => {
+        if (s.targetRootId === root.id) {
+          feeders.push({ kind: 'Giai đoạn', name: s.name, status: s.done ? '✅ Xong' : '⏳ Đang chạy', pathName: p.name });
+        }
+        s.habits.forEach(h => {
+          if (h.targetRootId === root.id) {
+            feeders.push({ kind: 'Thói quen', name: h.name, status: `${h.freqCount}/${h.targetFreq} lần`, pathName: `${p.name} › ${s.name}` });
+          }
+        });
+      });
+    });
+
+    const pct = root.progress || 0;
+    html = `
+      <div class="ni-header">
+        <span class="ni-badge ni-badge-root">${root.unlocked ? '🏆 RỄ ĐÃ ĐẠT' : '🔒 RỄ ĐANG NUÔI'}</span>
+        <button class="ni-close" id="niCloseBtn">✕</button>
       </div>
-    `;
-  } else if (meta.type === 'stage') {
-    const path = (tree.paths || []).find(p => p.id === meta.pathId);
-    const stage = path ? path.stages.find(s => s.id === meta.stageId) : null;
-    if (!path || !stage) return hideNodeInspector();
-
-    badge = stage.done ? '🪻 NHÁNH GIAI ĐOẠN (ĐÃ NỞ HOA)' : '🌿 NHÁNH GIAI ĐOẠN (ĐANG NUÔI)';
-    title = `${stage.name} (${path.name})`;
-
-    const habitItems = (stage.habits || []).map(h => `
-      <li style="display:flex; justify-content:space-between; align-items:center; padding: 4px 0; border-bottom: 1px solid rgba(148,163,184,0.15);">
-        <span>🍃 ${escapeHtml(h.name)} <strong style="color:#a3e635;">(${h.freqCount}/${h.targetFreq})</strong></span>
-        <button class="btn-sm" data-insp-inc-habit="${h.id}" style="background: rgba(101, 163, 13, 0.35); color: #ecfccb; padding: 2px 8px; font-size: 0.74rem;">
-          +1 Lần
-        </button>
-      </li>
-    `).join('');
-
-    bodyHtml = `
-      <div style="display:flex; justify-content:space-between; align-items:center; margin: 6px 0 8px;">
-        <span style="color:#cbd5e1;">Trạng thái: <strong>${stage.done ? 'Đã hoàn thành' : 'Đang rèn luyện'}</strong></span>
-        <button id="inspToggleCurrentStage" class="btn-sm" style="background: rgba(168, 85, 247, 0.35); color: #f3e8ff;">
-          ${stage.done ? '↩️ Mở lại' : '🪻 Đánh dấu Xong'}
-        </button>
+      <h4 class="ni-title">${escapeHtml(root.text)}</h4>
+      <div class="ni-progress-wrap">
+        <div class="ni-progress-bar"><div class="ni-progress-fill" style="width:${pct}%; background:#38bdf8;"></div></div>
+        <span>${pct}%</span>
       </div>
-      <ul style="list-style:none; padding:0; margin:0 0 8px; max-height: 120px; overflow-y:auto;">${habitItems || '<li style="color:#94a3b8;">Chưa có nhánh nhỏ thói quen</li>'}</ul>
-      <div style="display:flex; gap:6px;">
-        <input id="inspNewHabitInput" type="text" placeholder="Thêm thói quen (nhánh nhỏ)..." style="flex:1; padding:5px 8px; border-radius:8px; border:1px solid rgba(148,163,184,0.35); background:rgba(15,23,42,0.8); color:#fff; font-size:0.78rem;" />
-        <button id="inspAddHabitBtn" class="primary btn-sm">+ Lá</button>
+      <div class="ni-meta">📅 Ngày ghi nhận: ${root.date || 'Hôm nay'} • Nguồn nuôi: <b>${feeders.length} nhánh</b></div>
+
+      <div class="ni-section-title">🌿 Các phân khúc nhánh đang nuôi Rễ này:</div>
+      <div class="ni-list">
+        ${feeders.length === 0
+          ? `<div class="ni-empty">Chưa có nhánh nào gắn vào Rễ này. Hãy vào Tab <b>🌿 Nhánh</b> để nối nhánh nuôi Rễ!</div>`
+          : feeders.map(f => `
+              <div class="ni-item">
+                <div>
+                  <div class="ni-item-main">${f.kind === 'Giai đoạn' ? '🌿' : '🌱'} ${escapeHtml(f.name)}</div>
+                  <div class="ni-item-sub">${escapeHtml(f.pathName)}</div>
+                </div>
+                <span class="ni-tag">${f.status}</span>
+              </div>
+            `).join('')
+        }
+      </div>
+
+      <div class="ni-footer">
+        <button class="btn-sm primary" id="niToggleRootBtn" style="width:100%;">
+          ${root.unlocked ? '↩️ Chuyển lại trạng thái Đang nuôi' : '🏆 Đánh dấu Đã mở khóa Rễ này'}
+        </button>
       </div>
     `;
   }
 
-  el.innerHTML = `
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
-      <span style="font-size:0.7rem; font-weight:700; letter-spacing:0.4px; color:#d8b4fe;">${badge}</span>
-      <button id="inspCloseBtn" style="background:transparent; border:none; color:#94a3b8; cursor:pointer; font-size:1rem; padding:0 4px;">✕</button>
-    </div>
-    <div style="font-weight:700; font-size:0.95rem; color:#ffffff; margin-bottom:4px;">${escapeHtml(title)}</div>
-    ${bodyHtml}
-  `;
+  // --- TRƯỜNG HỢP 2: CLICK VÀO CÀNH LỚN (CON ĐƯỜNG) ---
+  else if (selection.type === 'path') {
+    const path = tree.paths.find(p => p.id === selection.pathId);
+    if (!path) return hideNodeInspector();
 
-  el.style.display = 'block';
+    const totalStages = path.stages.length;
+    const doneStages = path.stages.filter(s => s.done).length;
+    const pct = totalStages > 0 ? Math.round((doneStages / totalStages) * 100) : 0;
 
-  const triggerRefresh = () => {
-    if (typeof onDataMutated === 'function') onDataMutated();
-    if (currentMeta) showNodeInspector(currentMeta, onDataMutated);
-  };
+    html = `
+      <div class="ni-header">
+        <span class="ni-badge ni-badge-branch">🌳 CÀNH LỚN (CON ĐƯỜNG)</span>
+        <button class="ni-close" id="niCloseBtn">✕</button>
+      </div>
+      <h4 class="ni-title">${escapeHtml(path.name)}</h4>
+      <div class="ni-progress-wrap">
+        <div class="ni-progress-bar"><div class="ni-progress-fill" style="width:${pct}%;"></div></div>
+        <span>${pct}% (${doneStages}/${totalStages})</span>
+      </div>
 
-  el.querySelector('#inspCloseBtn')?.addEventListener('click', hideNodeInspector);
+      <div class="ni-section-title">📍 Phân khúc các Giai đoạn trên Cành này:</div>
+      <div class="ni-list">
+        ${path.stages.length === 0
+          ? `<div class="ni-empty">Cành này chưa tách giai đoạn nào. Thêm ngay bên dưới!</div>`
+          : path.stages.map((s, idx) => {
+              const ticks = s.habits.reduce((acc, h) => acc + h.freqCount, 0);
+              return `
+                <div class="ni-item ni-clickable" data-jump-stage="${path.id}|${s.id}">
+                  <div>
+                    <div class="ni-item-main">${s.done ? '✅' : '⏳'} Khúc ${idx + 1}: ${escapeHtml(s.name)}</div>
+                    <div class="ni-item-sub">${s.habits.length} thói quen • Đã thực hành ${ticks} lượt</div>
+                  </div>
+                  <span class="ni-tag">Soi ›</span>
+                </div>
+              `;
+            }).join('')
+        }
+      </div>
 
-  el.querySelector('#inspEditLifeGoal')?.addEventListener('click', () => {
-    document.getElementById('editLifeGoalBtn')?.click();
+      <div class="ni-quick-add">
+        <input type="text" id="niQuickStageInput" placeholder="+ Tách giai đoạn mới trên cành..." />
+        <button class="btn-sm primary" id="niQuickStageBtn">+ Khúc</button>
+      </div>
+    `;
+  }
+
+  // --- TRƯỜNG HỢP 3: CLICK VÀO NHÁNH GIAI ĐOẠN HOẶC LÁ THÓI QUEN ---
+  else if (selection.type === 'stage' || selection.type === 'habit') {
+    const path = tree.paths.find(p => p.id === selection.pathId);
+    const stage = path?.stages.find(s => s.id === selection.stageId);
+    if (!path || !stage) return hideNodeInspector();
+
+    const targetRoot = tree.roots.find(r => r.id === stage.targetRootId);
+    const totalTicks = stage.habits.reduce((sum, h) => sum + h.freqCount, 0);
+    const totalTarget = stage.habits.reduce((sum, h) => sum + h.targetFreq, 0);
+    const habitPct = totalTarget > 0 ? Math.min(100, Math.round((totalTicks / totalTarget) * 100)) : (stage.done ? 100 : 0);
+
+    html = `
+      <div class="ni-header">
+        <span class="ni-badge ni-badge-branch">🌿 NHÁNH GIAI ĐOẠN</span>
+        <button class="ni-close" id="niCloseBtn">✕</button>
+      </div>
+      <div class="ni-breadcrumb">🌳 ${escapeHtml(path.name)}</div>
+      <h4 class="ni-title">${escapeHtml(stage.name)}</h4>
+
+      <div class="ni-progress-wrap">
+        <div class="ni-progress-bar"><div class="ni-progress-fill" style="width:${stage.done ? 100 : habitPct}%;"></div></div>
+        <span>${stage.done ? '100% (Xong)' : habitPct + '%'}</span>
+      </div>
+
+      <div class="ni-meta">
+        ${targetRoot
+          ? `🎯 Đang nuôi Rễ: <b style="color:#fde68a;">${escapeHtml(targetRoot.text)}</b>`
+          : `⚠️ Chưa gắn Rễ đích (Gắn ở Tab 🌿 Nhánh)`}
+      </div>
+
+      <div class="ni-section-title">🌱 Chi tiết những việc đã làm trên nhánh này:</div>
+      <div class="ni-list">
+        ${stage.habits.length === 0
+          ? `<div class="ni-empty">Chưa có thói quen / hành động con nào. Ghi nhận việc đầu tiên bên dưới!</div>`
+          : stage.habits.map(h => {
+              const isFocusHabit = selection.type === 'habit' && selection.habitId === h.id;
+              return `
+                <div class="ni-item" style="${isFocusHabit ? 'border-color:#38bdf8; background:rgba(3,105,161,0.28);' : ''}">
+                  <div>
+                    <div class="ni-item-main">🌱 ${escapeHtml(h.name)}</div>
+                    <div class="ni-item-sub">Đã làm: <b>${h.freqCount}/${h.targetFreq}</b> lần • Gần nhất: ${h.lastDoneDate || 'Hôm nay'}</div>
+                  </div>
+                  <button class="btn-sm" style="background:rgba(16,185,129,0.25); color:#6ee7b7;" data-ni-tick="${path.id}|${stage.id}|${h.id}">+1 Lần</button>
+                </div>
+              `;
+            }).join('')
+        }
+      </div>
+
+      <div class="ni-quick-add">
+        <input type="text" id="niQuickHabitInput" placeholder="+ Thêm việc / thói quen nhỏ..." />
+        <button class="btn-sm" id="niQuickHabitBtn">+ Thêm</button>
+      </div>
+
+      <div class="ni-footer">
+        <button class="btn-sm primary" id="niToggleStageBtn" style="width:100%;">
+          ${stage.done ? '↩️ Mở lại giai đoạn này' : '🪻 Đánh dấu Hoàn thành Giai đoạn'}
+        </button>
+      </div>
+    `;
+  }
+
+  el.innerHTML = html;
+  el.classList.add('active');
+
+  // Gắn sự kiện tương tác ngay trong bảng soi
+  el.querySelector('#niCloseBtn')?.addEventListener('click', hideNodeInspector);
+
+  el.querySelector('#niToggleRootBtn')?.addEventListener('click', () => {
+    toggleRootUnlocked(selection.rootId);
   });
 
-  el.querySelectorAll('[data-insp-toggle-stage]').forEach(btn => {
+  el.querySelector('#niToggleStageBtn')?.addEventListener('click', () => {
+    toggleWorkStage(selection.pathId, selection.stageId);
+  });
+
+  el.querySelectorAll('[data-ni-tick]').forEach(btn => {
     btn.addEventListener('click', () => {
-      toggleWorkStage(meta.pathId, btn.dataset.inspToggleStage);
-      triggerRefresh();
+      const [pId, sId, hId] = btn.getAttribute('data-ni-tick').split('|');
+      tickHabitFrequency(pId, sId, hId);
     });
   });
 
-  el.querySelector('#inspAddStageBtn')?.addEventListener('click', () => {
-    const inp = el.querySelector('#inspNewStageInput');
-    if (inp && inp.value.trim()) {
-      addWorkStage(meta.pathId, inp.value.trim());
-      triggerRefresh();
-    }
-  });
-
-  el.querySelector('#inspToggleCurrentStage')?.addEventListener('click', () => {
-    toggleWorkStage(meta.pathId, meta.stageId);
-    triggerRefresh();
-  });
-
-  el.querySelectorAll('[data-insp-inc-habit]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      tickHabitFrequency(meta.pathId, meta.stageId, btn.dataset.inspIncHabit);
-      triggerRefresh();
+  el.querySelectorAll('[data-jump-stage]').forEach(row => {
+    row.addEventListener('click', () => {
+      const [pId, sId] = row.getAttribute('data-jump-stage').split('|');
+      showNodeInspector({ type: 'stage', pathId: pId, stageId: sId });
     });
   });
 
-  el.querySelector('#inspAddHabitBtn')?.addEventListener('click', () => {
-    const inp = el.querySelector('#inspNewHabitInput');
-    if (inp && inp.value.trim()) {
-      addStageHabit(meta.pathId, meta.stageId, inp.value.trim(), 7);
-      triggerRefresh();
-    }
+  el.querySelector('#niQuickStageBtn')?.addEventListener('click', () => {
+    const inp = el.querySelector('#niQuickStageInput');
+    if (inp?.value.trim()) addWorkStage(selection.pathId, inp.value);
+  });
+
+  el.querySelector('#niQuickHabitBtn')?.addEventListener('click', () => {
+    const inp = el.querySelector('#niQuickHabitInput');
+    if (inp?.value.trim()) addStageHabit(selection.pathId, selection.stageId, inp.value, 7);
   });
 }
