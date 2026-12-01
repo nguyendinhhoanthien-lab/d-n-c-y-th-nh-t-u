@@ -36,6 +36,11 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;');
 }
 
+function setTextById(id, text) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = text;
+}
+
 function buildRootOptionsHtml(roots, selectedId) {
   let opts = `<option value="">-- Chưa gắn Rễ --</option>`;
   (roots || []).forEach(r => {
@@ -46,7 +51,6 @@ function buildRootOptionsHtml(roots, selectedId) {
 }
 
 export function initDomEvents(onForceRefresh) {
-  // 1. Chuyển đổi 3 Tab bên phải
   document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const target = btn.getAttribute('data-tab');
@@ -57,7 +61,6 @@ export function initDomEvents(onForceRefresh) {
     });
   });
 
-  // 2. Chọn / Tạo / Xóa Cây
   document.getElementById('treeSelect')?.addEventListener('change', (e) => {
     switchTree(e.target.value);
   });
@@ -65,17 +68,24 @@ export function initDomEvents(onForceRefresh) {
   const modal = document.getElementById('newTreeModal');
   document.getElementById('openNewTreeBtn')?.addEventListener('click', () => {
     const today = getTodayStr();
-    document.getElementById('newTreeName').value = '';
-    document.getElementById('newTreeStart').value = today;
-    document.getElementById('newTreeEnd').value = addDaysStr(today, 60);
+    const nameEl = document.getElementById('newTreeName');
+    const startEl = document.getElementById('newTreeStart');
+    const endEl = document.getElementById('newTreeEnd');
+    if (nameEl) nameEl.value = '';
+    if (startEl) startEl.value = today;
+    if (endEl) endEl.value = addDaysStr(today, 60);
     modal?.classList.add('active');
   });
 
   document.getElementById('cancelNewTreeBtn')?.addEventListener('click', () => modal?.classList.remove('active'));
   document.getElementById('confirmNewTreeBtn')?.addEventListener('click', () => {
-    const name = document.getElementById('newTreeName').value;
+    const name = document.getElementById('newTreeName')?.value || '';
     if (!name.trim()) return alert('Vui lòng nhập tên mục tiêu!');
-    createTree(name, document.getElementById('newTreeStart').value, document.getElementById('newTreeEnd').value);
+    createTree(
+      name,
+      document.getElementById('newTreeStart')?.value,
+      document.getElementById('newTreeEnd')?.value
+    );
     modal?.classList.remove('active');
   });
 
@@ -89,7 +99,6 @@ export function initDomEvents(onForceRefresh) {
     }
   });
 
-  // 3. Tab Rễ: Thêm Thành tựu (có hiệu ứng mọc rễ trên bản đồ 2D)
   const rootInput = document.getElementById('rootInput');
   const rootStatusSelect = document.getElementById('rootStatusSelect');
   const handleAddRoot = () => {
@@ -101,7 +110,6 @@ export function initDomEvents(onForceRefresh) {
   document.getElementById('addRootBtn')?.addEventListener('click', handleAddRoot);
   rootInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') handleAddRoot(); });
 
-  // 4. Tab Nhánh: Thêm Con đường lớn
   const branchInput = document.getElementById('branchInput');
   const handleAddPath = () => {
     if (!branchInput?.value.trim()) return;
@@ -112,7 +120,6 @@ export function initDomEvents(onForceRefresh) {
   document.getElementById('addBranchBtn')?.addEventListener('click', handleAddPath);
   branchInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') handleAddPath(); });
 
-  // 5. Khắc Mục tiêu đời & Âm thanh
   document.getElementById('editLifeGoalBtn')?.addEventListener('click', () => {
     const current = getLifeGoalText();
     const next = prompt('Nhập Mục tiêu lớn nhất cả đời khắc trên Rễ Cọc:', current);
@@ -128,7 +135,6 @@ export function initDomEvents(onForceRefresh) {
     soundBtn.textContent = active ? '🔊 Âm thanh: Bật' : '🔇 Âm thanh';
   });
 
-  // 6. Thanh lệnh Terminal
   const cmdInput = document.getElementById('cmdInput');
   const cmdLog = document.getElementById('cmdLog');
   const handleCmdSubmit = () => {
@@ -141,7 +147,7 @@ export function initDomEvents(onForceRefresh) {
   cmdInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') handleCmdSubmit(); });
 }
 
-export function renderDashboard(onForceRefresh) {
+export function renderDashboard() {
   const state = getState();
   const tree = getActiveTree();
   if (!tree) return;
@@ -160,30 +166,33 @@ export function renderDashboard(onForceRefresh) {
     });
   }
 
-  document.getElementById('streakCount').textContent = state.streak;
-  document.getElementById('goalTitle').textContent = tree.name;
-  document.getElementById('goalDates').textContent = `🏛️ ${metrics.currentTierName}`;
-  document.getElementById('goalCountdown').textContent = metrics.isCrownReached
-    ? '👑 Đã chạm đỉnh ngọn!'
-    : `⚡ ${metrics.velocityLabel} • Còn ~${metrics.estimatedDaysToCrown} ngày`;
-  document.getElementById('rootDepthLabel').textContent = `🏆 Rễ đạt: ${metrics.unlockedRootsCount}/${tree.roots.length}`;
+  setTextById('streakCount', state.streak);
+  setTextById('goalTitle', tree.name);
+  setTextById('goalDates', `🏛️ ${metrics.currentTierName}`);
+  setTextById(
+    'goalCountdown',
+    metrics.isCrownReached
+      ? '👑 Đã chạm đỉnh ngọn!'
+      : `⚡ ${metrics.velocityLabel} • Còn ~${metrics.estimatedDaysToCrown} ngày`
+  );
+  setTextById('rootDepthLabel', `🏆 Rễ đạt: ${metrics.unlockedRootsCount}/${tree.roots.length}`);
 
   const deadlineEl = document.getElementById('editDeadline');
   if (deadlineEl) deadlineEl.value = tree.endDate;
 
-  document.getElementById('progressText').textContent = `${metrics.totalProgress}%`;
-  document.getElementById('progressBar').style.height = `${metrics.totalProgress}%`;
+  setTextById('progressText', `${metrics.totalProgress}%`);
+  const progressBarEl = document.getElementById('progressBar');
+  if (progressBarEl) progressBarEl.style.height = `${metrics.totalProgress}%`;
 
-  // Cập nhật số đếm trên 3 Tab
-  document.getElementById('tabBranchCount').textContent = `${metrics.doneStages}/${metrics.totalStages}`;
-  document.getElementById('tabRootCount').textContent = `${metrics.unlockedRootsCount}/${tree.roots.length}`;
-  document.getElementById('tabTierLabel').textContent = `T${metrics.currentTierIndex + 1}`;
+  setTextById('tabBranchCount', `${metrics.doneStages}/${metrics.totalStages}`);
+  setTextById('tabRootCount', `${metrics.unlockedRootsCount}/${tree.roots.length}`);
+  setTextById('tabTierLabel', `T${metrics.currentTierIndex + 1}`);
 
   // --- RENDER TAB 2: RỄ THÀNH TỰU ---
   const rootList = document.getElementById('rootList');
   if (rootList) {
     rootList.innerHTML = '';
-    document.getElementById('rootCountBadge').textContent = `${metrics.unlockedRootsCount}/${tree.roots.length} đạt`;
+    setTextById('rootCountBadge', `${metrics.unlockedRootsCount}/${tree.roots.length} đạt`);
 
     tree.roots.forEach(r => {
       const li = document.createElement('li');
@@ -221,11 +230,11 @@ export function renderDashboard(onForceRefresh) {
     });
   }
 
-  // --- RENDER TAB 1: NHÁNH HÀNH ĐỘNG (GẮN KẾT TỚI RỄ) ---
+  // --- RENDER TAB 1: NHÁNH HÀNH ĐỘNG ---
   const branchList = document.getElementById('branchList');
   if (branchList) {
     branchList.innerHTML = '';
-    document.getElementById('branchCountBadge').textContent = `${metrics.doneStages}/${metrics.totalStages} giai đoạn`;
+    setTextById('branchCountBadge', `${metrics.doneStages}/${metrics.totalStages} giai đoạn`);
 
     tree.paths.forEach((p, pIdx) => {
       const li = document.createElement('li');
@@ -295,7 +304,6 @@ export function renderDashboard(onForceRefresh) {
       branchList.appendChild(li);
     });
 
-    // Bind sự kiện Tab Nhánh (kèm hiệu ứng thu hồi trên bản đồ 2D khi xóa)
     branchList.querySelectorAll('[data-del-path]').forEach(btn => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-del-path');
