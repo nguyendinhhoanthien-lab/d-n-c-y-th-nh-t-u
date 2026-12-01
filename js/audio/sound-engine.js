@@ -118,3 +118,4 @@ export function playChimeBell() {
     osc.stop(now + 2.3);
   });
 }
+export const playBellChime = playChimeBell;
