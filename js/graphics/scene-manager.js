@@ -23,7 +23,7 @@ import {
 import { initKoiSchool, animateKoiSchool } from './koi-fish.js';
 import { initLayeredClouds, animateClouds } from './weather-clouds.js';
 import { initMeadowLife, animateMeadowLife } from './meadow-life.js';
-import { playWaterSplash, playBellChime, updateWindAudio } from '../audio/sound-engine.js';
+import { playWaterSplash, playBellChime, updateWindAudio } from '../audio/sound-engine.js'?v=16';
 import { getTimeScaleMultiplier } from '../core/admin-mode.js';
 import { getActiveTree, switchTree } from '../core/state.js';
 import { showNodeInspector, hideNodeInspector } from '../ui/inspector-card.js';
