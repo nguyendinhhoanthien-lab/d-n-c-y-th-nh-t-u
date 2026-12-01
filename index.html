@@ -3,53 +3,69 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cây Tử Đằng 3D — Đại Thụ Phân Tầng Sinh Trưởng</title>
+  <title>Vườn Tử Đằng — Hệ Thống Cây Thành Tựu Phân Tầng</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪻</text></svg>" />
-  <link rel="stylesheet" href="style.css?v=15" />
+  <link rel="stylesheet" href="style.css?v=21" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 </head>
 <body>
   <header>
-    <div class="logo">🪻 Vườn Tử Đằng 3D</div>
+    <div class="logo">🪻 Vườn Tử Đằng</div>
 
     <div class="tree-selector">
       <select id="treeSelect" title="Chọn cây mục tiêu"></select>
-      <button class="primary">+ Cây mới</button>
-      <button id="editLifeGoalBtn" title="Khắc mục tiêu lớn nhất cả cuộc đời lên Rễ Cọc dưới hồ" style="border-color: rgba(251, 191, 36, 0.55); color: #fde68a;">
-        💎 Mục tiêu đời
-      </button>
-      <button id="toggleSoundBtn" title="Bật/tắt âm thanh gió, suối & chuông thiền">🔇 Âm thanh</button>
-      <button id="exportBackupBtn" title="Tải file sao lưu toàn bộ khu rừng (.json)">💾 Sao lưu</button>
-      <button id="importBackupBtn" title="Khôi phục khu rừng từ file (.json)">📂 Khôi phục</button>
-      <button id="toggleSidebarBtn" title="Thu gọn / Mở rộng bảng điều khiển để ngắm trọn 3D">🖥️ Toàn màn hình 3D</button>
+      <button class="primary" id="openNewTreeBtn">+ Cây mới</button>
+      <div class="view-mode-switch" role="group" aria-label="Chế độ hiển thị">
+        <button id="modeMap2DBtn" class="mode-btn active" title="Bản đồ tư duy cây 2D có hiệu ứng mọc nhánh & rễ">🗺️ Bản đồ Cây 2D</button>
+        <button id="modeScene3DBtn" class="mode-btn" title="Không gian Đại Thụ Tử Đằng 3D">🪻 Đại Thụ 3D</button>
+      </div>
+      <button id="toggleSidebarBtn" title="Thu gọn / Mở rộng bảng điều khiển">🖥️ Toàn màn hình</button>
     </div>
 
     <div class="streak-badge" title="Chuỗi ngày rèn luyện liên tục">
       <span class="streak-fire">🔥</span>
-      <span>Chuỗi: <strong id="streakCount">0</strong> ngày</span>
+      <span><strong id="streakCount">0</strong> ngày</span>
     </div>
   </header>
 
   <main id="mainLayout">
+    <!-- KHUNG TRUNG TÂM: BẢN ĐỒ TƯ DUY 2D ĐỘNG & ĐẠI THỤ 3D -->
     <div class="canvas-container">
-      <div id="tree3dContainer" style="width: 100%; height: 100%;"></div>
+      <!-- Lớp 1: Bản đồ Sinh trưởng 2D Động -->
+      <div id="growthMap2DWrapper" class="growth-map-wrapper active">
+        <svg id="growthMapSvg" viewBox="0 0 1000 720" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="map-legend">
+          <span>🌿 <b>Nhánh</b> nuôi</span>
+          <span>➔</span>
+          <span>🏆 <b>Rễ</b> mở khóa</span>
+          <span>➔</span>
+          <span>🏛️ <b>Tầng Thân</b></span>
+          <button id="resetMapZoomBtn" class="btn-sm" style="margin-left:6px;">🎯 Căn giữa</button>
+        </div>
+      </div>
 
+      <!-- Lớp 2: Không gian 3D -->
+      <div id="tree3dContainer" style="width: 100%; height: 100%; display: none;"></div>
+
+      <!-- HUD Thông tin Mục tiêu -->
       <div class="goal-overlay-compact">
         <h2 id="goalTitle">Mục tiêu của bạn</h2>
         <div class="goal-meta">
           <span id="goalDates">🏛️ Tầng 1</span>
           <span id="goalCountdown">⚡ Đang tính...</span>
-          <span id="rootDepthLabel">🏆 Rễ thành tựu: 0</span>
+          <span id="rootDepthLabel">🏆 Rễ đạt: 0</span>
         </div>
       </div>
 
+      <!-- Đồng hồ Ngày / Đêm -->
       <div class="mini-clock-widget">
         <span id="cycleIcon">☀️</span>
         <span id="realTimeClock">12:00</span>
         <button class="btn-cycle-toggle" title="Chuyển nhanh Ngày / Đêm">🌓</button>
       </div>
 
+      <!-- Thanh tiến độ chiều cao -->
       <div class="vertical-progress-container">
         <div class="vp-percent" id="progressPercentText"><span id="progressText">0%</span></div>
         <div class="vp-track">
@@ -58,61 +74,101 @@
         <div class="vp-label">TẦNG CAO</div>
       </div>
 
-      <div class="ground-label" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center;">
+      <!-- Nút góc nhìn camera (chỉ hiện khi ở chế độ 3D) -->
+      <div id="camViewControls" class="ground-label" style="display: none; align-items: center; gap: 6px; justify-content: center;">
         <button class="btn-sm" data-cam-view="overview" style="background: rgba(15, 23, 42, 0.88); color: #e2e8f0;">🌳 Toàn cảnh</button>
         <button class="btn-sm" data-cam-view="canopy" style="background: rgba(88, 28, 135, 0.88); color: #f3e8ff;">🌿 Soi Tầng & Nhánh</button>
         <button class="btn-sm" data-cam-view="roots" style="background: rgba(3, 105, 161, 0.88); color: #e0f2fe;">💎 Ngắm Rễ</button>
       </div>
     </div>
 
+    <!-- BẢNG ĐIỀU KHIỂN 3 TAB CHUYÊN BIỆT: NHÁNH - RỄ - THÂN -->
     <aside class="sidebar">
-      <div class="card">
-        <h3>
-          <span>🏆 Thành tựu đã đạt (Rễ)</span>
-          <span id="rootCountBadge" style="font-size: 0.78rem; color: var(--muted);">0 thành tựu</span>
-        </h3>
-        <div class="input-row">
-          <input type="text" id="rootInput" placeholder="VD: Đạt chứng chỉ, Xong dự án đầu tay..." />
-          <button class="primary">+</button>
-        </div>
-        <ul id="rootList" class="item-list"></ul>
+      <div class="sidebar-tabs" role="tablist">
+        <button class="tab-btn active" data-tab="branches">🌿 Nhánh <span id="tabBranchCount" class="tab-pill">0</span></button>
+        <button class="tab-btn" data-tab="roots">🏆 Rễ <span id="tabRootCount" class="tab-pill">0</span></button>
+        <button class="tab-btn" data-tab="trunk">🏛️ Thân <span id="tabTierLabel" class="tab-pill">T1</span></button>
       </div>
 
-      <div class="card">
-        <h3>
-          <span>🌳 Con đường → Giai đoạn → Thói quen</span>
-          <span id="branchCountBadge" style="font-size: 0.78rem; color: var(--muted);">0/0</span>
-        </h3>
-        <div class="input-row">
-          <input type="text" id="branchInput" placeholder="Mở Cành Lớn (Con đường công việc mới)..." />
-          <button class="primary">+</button>
+      <!-- TAB 1: NHÁNH (HÀNH ĐỘNG & THÓI QUEN HẰNG NGÀY) -->
+      <section id="tabPanel-branches" class="tab-panel active">
+        <div class="card">
+          <h3>
+            <span>🌿 Hệ Thống Nhánh Hành Động</span>
+            <span id="branchCountBadge" style="font-size: 0.76rem; color: var(--muted);">0/0</span>
+          </h3>
+          <p class="panel-desc">Nhập Con đường mới, sau đó tách Giai đoạn & Thói quen và gắn vào <b>Rễ thành tựu</b> cần nuôi.</p>
+          <div class="input-row">
+            <input type="text" id="branchInput" placeholder="Tên Con đường công việc mới..." />
+            <button class="primary" id="addBranchBtn">+ Cành</button>
+          </div>
+          <ul id="branchList" class="item-list full-height-list"></ul>
         </div>
-        <ul id="branchList" class="item-list"></ul>
-      </div>
+      </section>
 
-      <div class="card">
-        <h3><span>⚙️ Cài đặt Cây hiện tại</span></h3>
-        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
-          <label style="font-size: 0.8rem; color: var(--muted);">Hạn gốc:</label>
-          <input type="date" id="editDeadline" style="flex: 1;" />
-          <button class="btn-sm btn-danger">Xóa cây</button>
+      <!-- TAB 2: RỄ (THÀNH TỰU NHỎ & CỘT MỐC NỀN TẢNG) -->
+      <section id="tabPanel-roots" class="tab-panel">
+        <div class="card">
+          <h3>
+            <span>🏆 Kho Rễ Thành Tựu</span>
+            <span id="rootCountBadge" style="font-size: 0.76rem; color: var(--muted);">0 rễ</span>
+          </h3>
+          <p class="panel-desc">Mỗi Rễ cần các <b>Nhánh</b> nuôi dưỡng để mở khóa, giúp mở rộng <b>Tầng Thân</b> bên trên.</p>
+          <div class="input-col">
+            <input type="text" id="rootInput" placeholder="Tên thành tựu / cột mốc (VD: Xong MVP)..." />
+            <div style="display:flex; gap:6px;">
+              <select id="rootStatusSelect" style="flex:1;" title="Trạng thái ban đầu của Rễ">
+                <option value="locked">🔒 Mục tiêu Rễ (Cần Nhánh nuôi)</option>
+                <option value="unlocked">🏆 Đã đạt được ngay</option>
+              </select>
+              <button class="primary" id="addRootBtn">+ Mọc Rễ</button>
+            </div>
+          </div>
+          <ul id="rootList" class="item-list full-height-list"></ul>
         </div>
-      </div>
+      </section>
+
+      <!-- TAB 3: THÂN (CÁC TẦNG ĐẠI THỤ & CÀI ĐẶT CÂY) -->
+      <section id="tabPanel-trunk" class="tab-panel">
+        <div class="card">
+          <h3><span>🏛️ Tháp Phân Tầng Sinh Trưởng</span></h3>
+          <p class="panel-desc">Quy định số lượng <b>Rễ đạt chuẩn</b> cần thiết để mở khóa từng tầng của cây.</p>
+          <div id="tierTowerList" class="tier-tower-list"></div>
+        </div>
+
+        <div class="card">
+          <h3><span>💎 Rễ Cọc & Tiện Ích Khu Rừng</span></h3>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <button id="editLifeGoalBtn" style="border-color: rgba(251, 191, 36, 0.55); color: #fde68a; text-align:left;">
+              💎 Khắc Mục tiêu lớn nhất cả đời
+            </button>
+            <div style="display:flex; gap:6px;">
+              <button id="toggleSoundBtn" style="flex:1;">🔇 Âm thanh</button>
+              <button id="exportBackupBtn" style="flex:1;">💾 Sao lưu</button>
+              <button id="importBackupBtn" style="flex:1;">📂 Khôi phục</button>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top:4px;">
+              <label style="font-size: 0.78rem; color: var(--muted);">Hạn gốc:</label>
+              <input type="date" id="editDeadline" style="flex: 1;" />
+              <button class="btn-sm btn-danger" id="deleteTreeBtn">Xóa cây</button>
+            </div>
+          </div>
+        </div>
+      </section>
     </aside>
   </main>
 
+  <!-- THANH LỆNH NHANH 1 DÒNG GỌN GÀNG -->
   <div class="command-bar">
-    <div id="cmdLog" class="cmd-log">🪻 Chào mừng trở lại Vườn Tử Đằng! Gõ /help để xem các lệnh nhanh.</div>
     <div class="cmd-input-wrap">
       <span class="cmd-prompt">&gt;</span>
-      <input type="text" id="cmdInput" placeholder="Gõ /re Thành tựu • /duong Con đường • /giaidoan Giai đoạn • /thoiquen Thói quen • /tick Tên..." />
-      <button class="primary btn-sm">Gửi</button>
+      <input type="text" id="cmdInput" placeholder="Lệnh nhanh: /re Thành tựu • /duong Con đường • /giaidoan Giai đoạn • /thoiquen Thói quen • /tick Tên • /help" />
+      <button class="primary btn-sm" id="cmdSubmitBtn">Gửi</button>
     </div>
-    <div class="cmd-hints">
-      Gợi ý: <code>/re Đạt mốc 1000 user</code> • <code>/duong Sự nghiệp</code> • <code>/giaidoan Xây MVP</code> • <code>/thoiquen Code 2h | 7</code> • <code>/tick Code</code>
-    </div>
+    <div id="cmdLog" class="cmd-log">🪻 Sẵn sàng! Nhập Rễ hoặc Nhánh ở bảng bên phải để xem cây tự mọc trên bản đồ.</div>
   </div>
 
+  <!-- MODAL TẠO CÂY MỚI -->
   <div id="newTreeModal" class="modal-backdrop">
     <div class="modal">
       <h3>🌱 Gieo hạt Đại Thụ Tử Đằng mới</h3>
@@ -129,15 +185,15 @@
         <input type="date" id="newTreeEnd" />
       </div>
       <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px;">
-        <button>Hủy</button>
-        <button class="primary">Gieo mầm</button>
+        <button id="cancelNewTreeBtn">Hủy</button>
+        <button class="primary" id="confirmNewTreeBtn">Gieo mầm</button>
       </div>
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=15"></script>
+  <script type="module" src="js/main.js?v=21"></script>
   <script type="module">
-    import { exportForestBackup, triggerImportForestBackup } from './js/core/backup-io.js?v=15';
+    import { exportForestBackup, triggerImportForestBackup } from './js/core/backup-io.js?v=21';
     document.getElementById('exportBackupBtn')?.addEventListener('click', exportForestBackup);
     document.getElementById('importBackupBtn')?.addEventListener('click', () => triggerImportForestBackup());
 
@@ -145,7 +201,7 @@
     const mainLayout = document.getElementById('mainLayout');
     toggleSidebarBtn?.addEventListener('click', () => {
       const collapsed = mainLayout.classList.toggle('sidebar-collapsed');
-      toggleSidebarBtn.textContent = collapsed ? '📋 Hiện bảng điều khiển' : '🖥️ Toàn màn hình 3D';
+      toggleSidebarBtn.textContent = collapsed ? '📋 Hiện bảng' : '🖥️ Toàn màn hình';
       setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
     });
   </script>
