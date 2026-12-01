@@ -27,14 +27,19 @@ function truncate(str, max = 18) {
   return s.length > max ? s.slice(0, max - 1) + '…' : s;
 }
 
+export function resetGrowthMapCamera() {
+  const svg = document.getElementById('growthMapSvg');
+  viewBoxState = { x: 0, y: 0, w: 1000, h: 720 };
+  if (svg) svg.setAttribute('viewBox', '0 0 1000 720');
+}
+
 export function initGrowthMap2D() {
   const svg = document.getElementById('growthMapSvg');
   if (!svg || isMapEventsBound) return;
   isMapEventsBound = true;
 
-  // Khi bảng soi đổi mục chọn -> vẽ lại bản đồ để tô sáng đúng nhánh/rễ đang xem
   setInspectorFocusCallback(() => {
-    if (currentTreeRef) renderGrowthMap2D(currentTreeRef, true);
+    if (currentTreeRef) renderGrowthMap2D(currentTreeRef, null);
   });
 
   svg.addEventListener('wheel', (e) => {
@@ -69,10 +74,7 @@ export function initGrowthMap2D() {
     isPanning = false;
   });
 
-  document.getElementById('resetMapZoomBtn')?.addEventListener('click', () => {
-    viewBoxState = { x: 0, y: 0, w: 1000, h: 720 };
-    svg.setAttribute('viewBox', '0 0 1000 720');
-  });
+  document.getElementById('resetMapZoomBtn')?.addEventListener('click', resetGrowthMapCamera);
 }
 
 export function animateNodeRemoval(nodeId, onComplete) {
@@ -88,13 +90,15 @@ export function animateNodeRemoval(nodeId, onComplete) {
   }
 }
 
-export function renderGrowthMap2D(tree, skipMutationConsume = false) {
+export function renderGrowthMap2D(tree, passedMutation = undefined) {
+  initGrowthMap2D();
+
   const svg = document.getElementById('growthMapSvg');
   if (!svg || !tree) return;
   currentTreeRef = tree;
 
   const metrics = computeGrowthMetrics(tree);
-  const mutation = skipMutationConsume ? null : consumeLastMutation();
+  const mutation = passedMutation !== undefined ? passedMutation : consumeLastMutation();
   const focus = getCurrentInspection();
   const tiers = tree.tiers || [];
 
@@ -239,7 +243,6 @@ export function renderGrowthMap2D(tree, skipMutationConsume = false) {
       </g>
     `);
 
-    // 4B. NHÁNH GIAI ĐOẠN (CHỈ HIỆN RÕ CÁC KHÚC)
     (path.stages || []).forEach((stage, sIdx) => {
       const sx = px + side * (135 + (sIdx % 2) * 24);
       const sy = py - 35 + sIdx * 54;
@@ -269,7 +272,6 @@ export function renderGrowthMap2D(tree, skipMutationConsume = false) {
         </g>
       `);
 
-      // ĐƯỜNG DẪN NĂNG LƯỢNG TỪ GIAI ĐOẠN -> RỄ ĐÍCH
       if (stage.targetRootId && rootAnchors[stage.targetRootId]) {
         const ra = rootAnchors[stage.targetRootId];
         const highlightLink = isFocusStage || (focus?.type === 'root' && focus.rootId === stage.targetRootId);
@@ -281,7 +283,6 @@ export function renderGrowthMap2D(tree, skipMutationConsume = false) {
         `);
       }
 
-      // 4C. LÁ THÓI QUEN
       (stage.habits || []).forEach((habit, hIdx) => {
         const hx = sx + side * 95;
         const hy = sy - 14 + hIdx * 28;
@@ -323,7 +324,6 @@ export function renderGrowthMap2D(tree, skipMutationConsume = false) {
 
   svg.innerHTML = edgeSvg.join('') + nodeSvg.join('');
 
-  // Gắn sự kiện click mở Bảng phân khúc cho từng node SVG
   svg.querySelectorAll('[data-inspect-type]').forEach(el => {
     el.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -339,6 +339,5 @@ export function renderGrowthMap2D(tree, skipMutationConsume = false) {
     });
   });
 
-  // Nếu bảng soi đang mở thì cập nhật số liệu mới nhất ngay
   refreshNodeInspector();
 }
