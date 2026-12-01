@@ -1,62 +1,93 @@
-// --- TỆP KHỞI ĐỘNG CHÍNH (ENTRY POINT) ---
+// --- ĐIỂM KHỞI CHẠY CHÍNH: ĐỒNG BỘ BẢN ĐỒ CÂY 2D ĐỘNG & KHÔNG GIAN 3D ---
 
-import { loadState, subscribe, getActiveTree } from './core/state.js';
-import { bindUIEvents, renderUI, logCommandMessage } from './ui/dom-controller.js';
-import { init3DScene, update3DTree, toggleDayNightPreview, focusCameraView } from './graphics/scene-manager.js';
-import { getLifeGoalText, setLifeGoalText } from './graphics/tree-builder.js';
-import { toggleAmbientSound, playChimeBell } from './audio/sound-engine.js';
+import {
+  loadState,
+  subscribe,
+  getActiveTree,
+  consumeLastMutation,
+  toggleRootUnlocked,
+  tickHabitFrequency
+} from './core/state.js';
+import {
+  init3DScene,
+  update3DTree,
+  toggleDayNightPreview,
+  focusCameraView
+} from './graphics/scene-manager.js';
+import { initDomEvents, renderDashboard } from './ui/dom-controller.js';
+import { renderGrowthMap2D, resetGrowthMapCamera } from './ui/growth-map-2d.js';
 import { initAdminHUD } from './core/admin-mode.js';
 
-let latestState = { trees: [] };
+let currentViewMode = '2d'; // '2d' | '3d'
 
-function render(state, activeTree) {
-  if (state) latestState = state;
-  const currentTree = activeTree !== undefined ? activeTree : getActiveTree();
-  renderUI(latestState, currentTree);
-  update3DTree(currentTree);
+function syncAllViews() {
+  const currentTree = getActiveTree();
+  const mutation = consumeLastMutation();
+
+  renderDashboard(syncAllViews);
+
+  if (currentTree) {
+    renderGrowthMap2D(currentTree, mutation, {
+      onToggleRoot: (rootId) => toggleRootUnlocked(rootId),
+      onTickHabit: (pId, sId, hId) => tickHabitFrequency(pId, sId, hId)
+    });
+
+    if (currentViewMode === '3d') {
+      update3DTree(currentTree);
+    }
+  }
 }
 
-function initApp() {
-  init3DScene();
-  bindUIEvents(() => {
-    toggleDayNightPreview();
-  });
+function setViewMode(mode) {
+  currentViewMode = mode;
+  const mapWrapper = document.getElementById('growthMap2DWrapper');
+  const tree3dEl = document.getElementById('tree3dContainer');
+  const camControls = document.getElementById('camViewControls');
+  const btn2D = document.getElementById('modeMap2DBtn');
+  const btn3D = document.getElementById('modeScene3DBtn');
 
-  // Khởi tạo bảng Admin nếu đã mở khóa bằng /admin tudang2026
-  initAdminHUD(() => render());
+  if (mode === '2d') {
+    mapWrapper?.classList.add('active');
+    if (tree3dEl) tree3dEl.style.display = 'none';
+    if (camControls) camControls.style.display = 'none';
+    btn2D?.classList.add('active');
+    btn3D?.classList.remove('active');
+  } else {
+    mapWrapper?.classList.remove('active');
+    if (tree3dEl) tree3dEl.style.display = 'block';
+    if (camControls) camControls.style.display = 'flex';
+    btn2D?.classList.remove('active');
+    btn3D?.classList.add('active');
+
+    init3DScene();
+    const currentTree = getActiveTree();
+    if (currentTree) update3DTree(currentTree);
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  initDomEvents(syncAllViews);
+  initAdminHUD(syncAllViews);
+
+  document.getElementById('modeMap2DBtn')?.addEventListener('click', () => setViewMode('2d'));
+  document.getElementById('modeScene3DBtn')?.addEventListener('click', () => setViewMode('3d'));
+  document.getElementById('resetMapZoomBtn')?.addEventListener('click', resetGrowthMapCamera);
+
+  document.querySelector('.btn-cycle-toggle')?.addEventListener('click', toggleDayNightPreview);
 
   document.querySelectorAll('[data-cam-view]').forEach(btn => {
     btn.addEventListener('click', () => {
-      const view = btn.getAttribute('data-cam-view');
-      focusCameraView(view);
+      const viewName = btn.getAttribute('data-cam-view');
+      focusCameraView(viewName);
     });
   });
 
-  const soundBtn = document.getElementById('toggleSoundBtn');
-  if (soundBtn) {
-    soundBtn.addEventListener('click', () => {
-      const enabled = toggleAmbientSound();
-      soundBtn.textContent = enabled ? '🔊 Âm thanh' : '🔇 Âm thanh';
-      if (enabled) playChimeBell();
-    });
-  }
+  subscribe(() => {
+    syncAllViews();
+  });
 
-  const lifeGoalBtn = document.getElementById('editLifeGoalBtn');
-  if (lifeGoalBtn) {
-    lifeGoalBtn.addEventListener('click', () => {
-      const current = getLifeGoalText();
-      const updated = prompt('Nhập Mục tiêu lớn nhất / quan trọng nhất cả cuộc đời của bạn:', current);
-      if (updated !== null && updated.trim() !== '') {
-        const saved = setLifeGoalText(updated);
-        playChimeBell();
-        logCommandMessage(`💎 Đã khắc Mục tiêu cả đời lên Rễ Cọc: "${saved}"`);
-        render();
-      }
-    });
-  }
+  window.addEventListener('wisteria:tree-updated', () => syncAllViews());
 
-  subscribe((state, activeTree) => render(state, activeTree));
   loadState();
-}
-
-initApp();
+});
