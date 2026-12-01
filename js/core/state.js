@@ -1,6 +1,10 @@
-// --- NHÁNH LÕI 1: MÔ HÌNH PHÂN TẦNG PHÁT TRIỂN, TỐC ĐỘ SINH TRƯỞNG & GIỚI HẠN NGỌN ---
+// --- NHÁNH LÕI 1: QUẢN LÝ DỮ LIỆU & SỰ KIỆN MỌC / THU HỒI ---
 
-import { getSimProgressOverride } from './admin-mode.js';
+import {
+  DEFAULT_TIERS,
+  evaluateRootChain,
+  calculateSystemMetrics
+} from './progression-rules.js';
 
 const STORAGE_KEY = 'achievement_tree_data_v1';
 
@@ -12,15 +16,23 @@ const appState = {
 };
 
 const listeners = [];
+let lastMutationEvent = null;
 
 export function subscribe(callback) {
   listeners.push(callback);
 }
 
-function notifyChange() {
+export function consumeLastMutation() {
+  const ev = lastMutationEvent;
+  lastMutationEvent = null;
+  return ev;
+}
+
+function notifyChange(mutation = null) {
+  if (mutation) lastMutationEvent = { ...mutation, ts: Date.now() };
   saveState();
   const activeTree = getActiveTree();
-  listeners.forEach(cb => cb(appState, activeTree));
+  listeners.forEach(cb => cb(appState, activeTree, lastMutationEvent));
 }
 
 export function getTodayStr() {
@@ -38,142 +50,46 @@ function normalizeTreeData(tree) {
   if (!Array.isArray(tree.roots)) tree.roots = [];
 
   if (!Array.isArray(tree.tiers) || tree.tiers.length === 0) {
-    tree.tiers = [
-      { id: 't1', name: 'Tầng 1: Khởi nguyên & Nền móng', threshold: 25 },
-      { id: 't2', name: 'Tầng 2: Vươn mình & Tích lũy', threshold: 55 },
-      { id: 't3', name: 'Tầng 3: Bứt phá & Làm chủ', threshold: 85 },
-      { id: 't4', name: 'Đỉnh Ngọn: Viên mãn & Dừng cao', threshold: 100 }
-    ];
+    tree.tiers = JSON.parse(JSON.stringify(DEFAULT_TIERS));
   }
 
+  tree.tiers.forEach((t, idx) => {
+    if (typeof t.requiredRoots !== 'number') t.requiredRoots = (idx + 1) * 2 - 1;
+  });
+
+  tree.roots.forEach(r => {
+    if (typeof r.tierIndex !== 'number') r.tierIndex = 0;
+    if (typeof r.unlocked !== 'boolean') r.unlocked = true;
+  });
+
   if (!Array.isArray(tree.paths)) {
-    const oldBranches = Array.isArray(tree.branches) ? tree.branches : [];
     tree.paths = [
-      {
-        id: 'p_' + Date.now(),
-        name: 'Con đường Chính',
-        tierIndex: 0,
-        stages: oldBranches.map((b, idx) => ({
-          id: b.id || 's_' + idx,
-          name: b.text || 'Giai đoạn ' + (idx + 1),
-          done: !!b.done,
-          habits: (b.milestones || []).map((m, mIdx) => ({
-            id: m.id || 'h_' + mIdx,
-            name: m.text || 'Thói quen',
-            freqCount: m.done ? 5 : 1,
-            targetFreq: 7,
-            lastDoneDate: m.done ? getTodayStr() : null
-          }))
-        }))
-      }
+      { id: 'p_' + Date.now(), name: 'Con đường Chính', tierIndex: 0, targetRootId: null, stages: [] }
     ];
   }
 
   tree.paths.forEach((p, pIdx) => {
     if (typeof p.tierIndex !== 'number') p.tierIndex = Math.min(tree.tiers.length - 1, pIdx);
+    if (p.targetRootId === undefined) p.targetRootId = null;
     if (!Array.isArray(p.stages)) p.stages = [];
+
     p.stages.forEach(s => {
+      if (s.targetRootId === undefined) s.targetRootId = p.targetRootId || null;
       if (!Array.isArray(s.habits)) s.habits = [];
       s.habits.forEach(h => {
         if (typeof h.freqCount !== 'number') h.freqCount = 0;
         if (typeof h.targetFreq !== 'number' || h.targetFreq < 1) h.targetFreq = 7;
+        if (h.targetRootId === undefined) h.targetRootId = s.targetRootId || null;
       });
     });
   });
+
+  evaluateRootChain(tree);
 }
 
 export function computeGrowthMetrics(tree) {
-  if (!tree) {
-    return {
-      totalProgress: 0,
-      currentTierIndex: 0,
-      currentTierName: 'Tầng 1',
-      isCrownReached: false,
-      velocityScore: 1,
-      velocityLabel: 'Khởi động',
-      estimatedDaysToCrown: 30,
-      estimatedCrownDate: getTodayStr(),
-      rootPower: 0,
-      habitMomentum: 0,
-      stageCompletion: 0,
-      totalHabitTicks: 0,
-      totalStages: 0,
-      doneStages: 0
-    };
-  }
-
   normalizeTreeData(tree);
-
-  const rootCount = tree.roots.length;
-  const rootPower = Math.min(100, rootCount * 12);
-
-  let totalStages = 0;
-  let doneStages = 0;
-  let totalHabitTicks = 0;
-  let totalHabitTarget = 0;
-
-  tree.paths.forEach(p => {
-    p.stages.forEach(s => {
-      totalStages += 1;
-      if (s.done) doneStages += 1;
-      s.habits.forEach(h => {
-        totalHabitTicks += h.freqCount;
-        totalHabitTarget += h.targetFreq;
-      });
-    });
-  });
-
-  const stageCompletion = totalStages > 0 ? (doneStages / totalStages) * 100 : 0;
-  const habitMomentum = totalHabitTarget > 0
-    ? Math.min(100, (totalHabitTicks / totalHabitTarget) * 100)
-    : Math.min(100, totalHabitTicks * 15);
-
-  const rawProgress = rootPower * 0.35 + stageCompletion * 0.40 + habitMomentum * 0.25;
-  const simOverride = getSimProgressOverride();
-  const totalProgress = simOverride !== null
-    ? Math.max(0, Math.min(100, simOverride))
-    : Math.min(100, Math.round(rawProgress));
-
-  const isCrownReached = totalProgress >= 100;
-
-  let currentTierIndex = 0;
-  for (let i = 0; i < tree.tiers.length; i++) {
-    if (totalProgress >= (i === 0 ? 0 : tree.tiers[i - 1].threshold)) {
-      currentTierIndex = i;
-    }
-  }
-  if (isCrownReached) currentTierIndex = tree.tiers.length - 1;
-
-  const velocityScore = Number((0.6 + (rootCount * 0.14) + (totalHabitTicks * 0.04)).toFixed(2));
-  let velocityLabel = 'Bình ổn (1.0x)';
-  if (velocityScore >= 2.2) velocityLabel = `Thần tốc (${velocityScore}x)`;
-  else if (velocityScore >= 1.4) velocityLabel = `Tăng tốc (${velocityScore}x)`;
-  else if (velocityScore < 0.9) velocityLabel = `Khởi động (${velocityScore}x)`;
-  else velocityLabel = `Ổn định (${velocityScore}x)`;
-
-  const baseRemainingDays = Math.max(1, Math.ceil((new Date(tree.endDate) - new Date(getTodayStr())) / (1000 * 60 * 60 * 24)));
-  const remainingPercent = Math.max(0, 100 - totalProgress);
-  const estimatedDaysToCrown = isCrownReached
-    ? 0
-    : Math.max(1, Math.round((remainingPercent / 100) * (baseRemainingDays / Math.max(0.5, velocityScore))));
-  const estimatedCrownDate = addDaysStr(getTodayStr(), estimatedDaysToCrown);
-
-  return {
-    totalProgress,
-    currentTierIndex,
-    currentTierName: tree.tiers[currentTierIndex]?.name || 'Tầng 1',
-    isCrownReached,
-    velocityScore,
-    velocityLabel,
-    estimatedDaysToCrown,
-    estimatedCrownDate,
-    rootPower: Math.round(rootPower),
-    habitMomentum: Math.round(habitMomentum),
-    stageCompletion: Math.round(stageCompletion),
-    totalHabitTicks,
-    totalStages,
-    doneStages
-  };
+  return calculateSystemMetrics(tree, getTodayStr(), addDaysStr);
 }
 
 export function loadState() {
@@ -190,53 +106,27 @@ export function loadState() {
       name: 'Hành trình Trưởng thành & Sự nghiệp',
       startDate: today,
       endDate: addDaysStr(today, 90),
-      tiers: [
-        { id: 't1', name: 'Tầng 1: Nhập môn & Kỷ luật nền', threshold: 25 },
-        { id: 't2', name: 'Tầng 2: Thực chiến & Tích lũy', threshold: 55 },
-        { id: 't3', name: 'Tầng 3: Làm chủ & Chuyên sâu', threshold: 85 },
-        { id: 't4', name: 'Đỉnh Ngọn: Viên mãn & Ngừng cao', threshold: 100 }
-      ],
+      tiers: JSON.parse(JSON.stringify(DEFAULT_TIERS)),
       roots: [
-        { id: 'r1', text: 'Hoàn thành nền tảng kiến trúc Web 3D', date: today },
-        { id: 'r2', text: 'Xây dựng kỷ luật tự học mỗi tối', date: today },
-        { id: 'r3', text: 'Triển khai thành công bản chạy đầu tiên', date: today }
+        { id: 'r1', text: 'Hoàn thành nền tảng kiến trúc Web', date: today, tierIndex: 0, unlocked: true },
+        { id: 'r2', text: 'Xây dựng kỷ luật tự học mỗi tối', date: today, tierIndex: 0, unlocked: true },
+        { id: 'r3', text: 'Làm chủ hệ thống phân tầng', date: today, tierIndex: 1, unlocked: false }
       ],
       paths: [
         {
           id: 'p1',
           name: 'Con đường Kỹ thuật & Sản phẩm',
           tierIndex: 0,
+          targetRootId: 'r1',
           stages: [
             {
               id: 's1',
               name: 'Giai đoạn 1: Dựng lõi hệ thống',
               done: true,
+              targetRootId: 'r1',
               habits: [
-                { id: 'h1', name: 'Code & tối ưu module mỗi ngày', freqCount: 6, targetFreq: 7, lastDoneDate: today },
-                { id: 'h2', name: 'Ghi chép & kiểm thử logic', freqCount: 4, targetFreq: 5, lastDoneDate: today }
-              ]
-            },
-            {
-              id: 's2',
-              name: 'Giai đoạn 2: Mở rộng quy mô 500 người',
-              done: false,
-              habits: [
-                { id: 'h3', name: 'Tinh chỉnh chi tiết không gian 3D', freqCount: 2, targetFreq: 7, lastDoneDate: today }
-              ]
-            }
-          ]
-        },
-        {
-          id: 'p2',
-          name: 'Con đường Nội lực & Tư duy',
-          tierIndex: 1,
-          stages: [
-            {
-              id: 's3',
-              name: 'Giai đoạn 1: Rèn sự tập trung sâu',
-              done: false,
-              habits: [
-                { id: 'h4', name: 'Đọc sách chuyên môn 30 phút', freqCount: 3, targetFreq: 7, lastDoneDate: today }
+                { id: 'h1', name: 'Code & tối ưu mỗi ngày', freqCount: 6, targetFreq: 7, targetRootId: 'r2', lastDoneDate: today },
+                { id: 'h2', name: 'Ghi chép & kiểm thử logic', freqCount: 4, targetFreq: 5, targetRootId: 'r3', lastDoneDate: today }
               ]
             }
           ]
@@ -249,7 +139,7 @@ export function loadState() {
     appState.lastActiveDate = today;
     saveState();
   }
-  notifyChange();
+  notifyChange({ action: 'init', nodeType: 'tree' });
 }
 
 function saveState() {
@@ -290,7 +180,7 @@ export function getActiveTree() {
 
 export function switchTree(id) {
   appState.activeTreeId = id;
-  notifyChange();
+  notifyChange({ action: 'init', nodeType: 'tree' });
 }
 
 export function createTree(name, startDate, endDate) {
@@ -299,21 +189,16 @@ export function createTree(name, startDate, endDate) {
     name: name.trim() || 'Mục tiêu mới',
     startDate: startDate || getTodayStr(),
     endDate: endDate || addDaysStr(getTodayStr(), 60),
-    tiers: [
-      { id: 't1', name: 'Tầng 1: Khởi nguyên & Nền móng', threshold: 25 },
-      { id: 't2', name: 'Tầng 2: Vươn mình & Tích lũy', threshold: 55 },
-      { id: 't3', name: 'Tầng 3: Bứt phá & Làm chủ', threshold: 85 },
-      { id: 't4', name: 'Đỉnh Ngọn: Viên mãn & Ngừng cao', threshold: 100 }
-    ],
+    tiers: JSON.parse(JSON.stringify(DEFAULT_TIERS)),
     roots: [],
     paths: [
-      { id: 'p_' + Date.now(), name: 'Con đường Chính', tierIndex: 0, stages: [] }
+      { id: 'p_' + Date.now(), name: 'Con đường Chính', tierIndex: 0, targetRootId: null, stages: [] }
     ]
   };
   appState.trees.push(newTree);
   appState.activeTreeId = newTree.id;
   recordActivity();
-  notifyChange();
+  notifyChange({ action: 'init', nodeType: 'tree' });
   return newTree;
 }
 
@@ -321,7 +206,7 @@ export function deleteCurrentTree() {
   if (appState.trees.length <= 1) return false;
   appState.trees = appState.trees.filter(t => t.id !== appState.activeTreeId);
   appState.activeTreeId = appState.trees[0].id;
-  notifyChange();
+  notifyChange({ action: 'init', nodeType: 'tree' });
   return true;
 }
 
@@ -333,29 +218,72 @@ export function updateDeadline(newDate) {
   }
 }
 
-export function addAchievementRoot(text) {
+export function updateTierRequirement(tierId, requiredRoots) {
+  const tree = getActiveTree();
+  const tier = tree?.tiers.find(t => t.id === tierId);
+  if (tier) {
+    tier.requiredRoots = Math.max(1, parseInt(requiredRoots) || 1);
+    notifyChange({ action: 'pulse', nodeType: 'tier', nodeId: tierId });
+  }
+}
+
+export function addAchievementRoot(text, tierIndex = 0, startUnlocked = true) {
   if (!text || !text.trim()) return null;
   const tree = getActiveTree();
-  const item = { id: 'r_' + Date.now(), text: text.trim(), date: getTodayStr() };
+  const item = {
+    id: 'r_' + Date.now(),
+    text: text.trim(),
+    date: getTodayStr(),
+    tierIndex: Math.max(0, Math.min(tree.tiers.length - 1, Number(tierIndex) || 0)),
+    unlocked: !!startUnlocked
+  };
   tree.roots.unshift(item);
   recordActivity();
-  notifyChange();
+  notifyChange({ action: 'add', nodeType: 'root', nodeId: item.id });
   return item;
+}
+
+export function toggleRootUnlocked(rootId) {
+  const tree = getActiveTree();
+  const root = tree.roots.find(r => r.id === rootId);
+  if (root) {
+    root.unlocked = !root.unlocked;
+    if (root.unlocked) {
+      root.date = getTodayStr();
+      recordActivity();
+    }
+    notifyChange({ action: 'pulse', nodeType: 'root', nodeId: rootId });
+  }
 }
 
 export function removeAchievementRoot(id) {
   const tree = getActiveTree();
   tree.roots = tree.roots.filter(r => r.id !== id);
-  notifyChange();
+  tree.paths.forEach(p => {
+    if (p.targetRootId === id) p.targetRootId = null;
+    p.stages.forEach(s => {
+      if (s.targetRootId === id) s.targetRootId = null;
+      s.habits.forEach(h => {
+        if (h.targetRootId === id) h.targetRootId = null;
+      });
+    });
+  });
+  notifyChange({ action: 'remove', nodeType: 'root', nodeId: id });
 }
 
-export function addWorkPath(name, tierIndex = 0) {
+export function addWorkPath(name, tierIndex = 0, targetRootId = null) {
   if (!name || !name.trim()) return null;
   const tree = getActiveTree();
   const safeTier = Math.max(0, Math.min(tree.tiers.length - 1, tierIndex));
-  const path = { id: 'p_' + Date.now(), name: name.trim(), tierIndex: safeTier, stages: [] };
+  const path = {
+    id: 'p_' + Date.now(),
+    name: name.trim(),
+    tierIndex: safeTier,
+    targetRootId: targetRootId || null,
+    stages: []
+  };
   tree.paths.push(path);
-  notifyChange();
+  notifyChange({ action: 'add', nodeType: 'path', nodeId: path.id, targetId: path.targetRootId });
   return path;
 }
 
@@ -363,18 +291,24 @@ export function removeWorkPath(pathId) {
   const tree = getActiveTree();
   if (tree.paths.length <= 1) return false;
   tree.paths = tree.paths.filter(p => p.id !== pathId);
-  notifyChange();
+  notifyChange({ action: 'remove', nodeType: 'path', nodeId: pathId });
   return true;
 }
 
-export function addWorkStage(pathId, stageName) {
+export function addWorkStage(pathId, stageName, targetRootId = null) {
   if (!stageName || !stageName.trim()) return null;
   const tree = getActiveTree();
   const path = tree.paths.find(p => p.id === pathId) || tree.paths[0];
   if (!path) return null;
-  const stage = { id: 's_' + Date.now(), name: stageName.trim(), done: false, habits: [] };
+  const stage = {
+    id: 's_' + Date.now(),
+    name: stageName.trim(),
+    done: false,
+    targetRootId: targetRootId || path.targetRootId || null,
+    habits: []
+  };
   path.stages.push(stage);
-  notifyChange();
+  notifyChange({ action: 'add', nodeType: 'stage', nodeId: stage.id, parentId: path.id, targetId: stage.targetRootId });
   return { path, stage };
 }
 
@@ -385,7 +319,7 @@ export function toggleWorkStage(pathId, stageId) {
   if (stage) {
     stage.done = !stage.done;
     if (stage.done) recordActivity();
-    notifyChange();
+    notifyChange({ action: 'pulse', nodeType: 'stage', nodeId: stage.id, targetId: stage.targetRootId });
     return stage;
   }
   return null;
@@ -396,10 +330,10 @@ export function removeWorkStage(pathId, stageId) {
   const path = tree.paths.find(p => p.id === pathId);
   if (!path) return;
   path.stages = path.stages.filter(s => s.id !== stageId);
-  notifyChange();
+  notifyChange({ action: 'remove', nodeType: 'stage', nodeId: stageId, parentId: pathId });
 }
 
-export function addStageHabit(pathId, stageId, habitName, targetFreq = 7) {
+export function addStageHabit(pathId, stageId, habitName, targetFreq = 7, targetRootId = null) {
   if (!habitName || !habitName.trim()) return null;
   const tree = getActiveTree();
   const path = tree.paths.find(p => p.id === pathId);
@@ -410,11 +344,12 @@ export function addStageHabit(pathId, stageId, habitName, targetFreq = 7) {
     name: habitName.trim(),
     freqCount: 1,
     targetFreq: Math.max(1, parseInt(targetFreq) || 7),
+    targetRootId: targetRootId || stage.targetRootId || null,
     lastDoneDate: getTodayStr()
   };
   stage.habits.push(habit);
   recordActivity();
-  notifyChange();
+  notifyChange({ action: 'add', nodeType: 'habit', nodeId: habit.id, parentId: stage.id, targetId: habit.targetRootId });
   return { stage, habit };
 }
 
@@ -427,10 +362,29 @@ export function tickHabitFrequency(pathId, stageId, habitId) {
     habit.freqCount += 1;
     habit.lastDoneDate = getTodayStr();
     recordActivity();
-    notifyChange();
+    notifyChange({ action: 'pulse', nodeType: 'habit', nodeId: habit.id, targetId: habit.targetRootId });
     return habit;
   }
   return null;
+}
+
+export function linkNodeToRoot(nodeType, ids, rootId) {
+  const tree = getActiveTree();
+  const cleanRootId = rootId || null;
+  if (nodeType === 'path') {
+    const p = tree.paths.find(x => x.id === ids.pathId);
+    if (p) p.targetRootId = cleanRootId;
+  } else if (nodeType === 'stage') {
+    const p = tree.paths.find(x => x.id === ids.pathId);
+    const s = p?.stages.find(x => x.id === ids.stageId);
+    if (s) s.targetRootId = cleanRootId;
+  } else if (nodeType === 'habit') {
+    const p = tree.paths.find(x => x.id === ids.pathId);
+    const s = p?.stages.find(x => x.id === ids.stageId);
+    const h = s?.habits.find(x => x.id === ids.habitId);
+    if (h) h.targetRootId = cleanRootId;
+  }
+  notifyChange({ action: 'pulse', nodeType, nodeId: ids.habitId || ids.stageId || ids.pathId, targetId: cleanRootId });
 }
 
 export function removeStageHabit(pathId, stageId, habitId) {
@@ -439,9 +393,9 @@ export function removeStageHabit(pathId, stageId, habitId) {
   const stage = path?.stages.find(s => s.id === stageId);
   if (!stage) return;
   stage.habits = stage.habits.filter(h => h.id !== habitId);
-  notifyChange();
+  notifyChange({ action: 'remove', nodeType: 'habit', nodeId: habitId, parentId: stageId });
 }
-// --- ĐỒNG BỘ TÊN HÀM CHO INSPECTOR CARD (BƯỚC 4.2) ---
+
 export const toggleStage = toggleWorkStage;
 export const incrementHabitFreq = tickHabitFrequency;
 export const addStage = addWorkStage;
