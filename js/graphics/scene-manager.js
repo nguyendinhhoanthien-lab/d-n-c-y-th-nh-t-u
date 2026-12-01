@@ -136,7 +136,6 @@ function bindTreeRaycasting(domElement) {
 
     raycaster.setFromCamera(pointerNDC, camera);
 
-    // 1. Ưu tiên kiểm tra click vào đảo vệ tinh để chuyển cây mục tiêu
     const satHits = raycaster.intersectObjects(satelliteClickTargets, false);
     if (satHits.length > 0) {
       const satId = satHits[0].object.userData?.satelliteTreeId;
@@ -149,7 +148,6 @@ function bindTreeRaycasting(domElement) {
       }
     }
 
-    // 2. Kiểm tra click vào các bộ phận trên Đại Thụ chính
     const hits = raycaster.intersectObjects(interactiveNodes, false);
     if (hits.length > 0) {
       const hitObj = hits[0].object;
