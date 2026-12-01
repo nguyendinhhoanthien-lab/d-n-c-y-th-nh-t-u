@@ -1,7 +1,7 @@
 :root {
   --accent: #c084fc;
   --accent-hover: #a855f7;
-  --panel-bg: rgba(15, 20, 35, 0.72);
+  --panel-bg: rgba(15, 20, 35, 0.78);
   --border: rgba(255, 255, 255, 0.16);
   --text: #f8fafc;
   --muted: #cbd5e1;
@@ -27,19 +27,19 @@ header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 10px 24px;
+  padding: 8px 18px;
   background: rgba(11, 13, 24, 0.96);
   border-bottom: 1px solid var(--border);
   z-index: 10;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px;
 }
 
 .logo {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 1.2rem;
+  gap: 8px;
+  font-size: 1.12rem;
   font-weight: 700;
   color: #d8b4fe;
 }
@@ -47,16 +47,17 @@ header {
 .tree-selector {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 select, input, button {
   background: rgba(30, 27, 46, 0.9);
   color: var(--text);
   border: 1px solid var(--border);
-  padding: 6px 12px;
+  padding: 5px 10px;
   border-radius: 8px;
-  font-size: 0.88rem;
+  font-size: 0.84rem;
   outline: none;
 }
 
@@ -84,18 +85,18 @@ button.primary:hover {
 .streak-badge {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   background: linear-gradient(135deg, rgba(249, 115, 22, 0.22), rgba(234, 88, 12, 0.1));
   border: 1px solid rgba(249, 115, 22, 0.5);
-  padding: 5px 14px;
+  padding: 4px 12px;
   border-radius: 999px;
   font-weight: 700;
   color: #fdba74;
-  font-size: 0.9rem;
+  font-size: 0.84rem;
 }
 
 .streak-fire {
-  font-size: 1.15rem;
+  font-size: 1.05rem;
   animation: pulse 1.5s infinite;
 }
 
@@ -109,12 +110,24 @@ main {
   display: grid;
   grid-template-columns: 1fr 370px;
   overflow: hidden;
+  transition: grid-template-columns 0.25s ease;
+}
+
+main.sidebar-collapsed {
+  grid-template-columns: 1fr 0px;
+}
+
+main.sidebar-collapsed .sidebar {
+  display: none;
 }
 
 @media (max-width: 900px) {
   main {
     grid-template-columns: 1fr;
-    grid-template-rows: 1fr 1fr;
+    grid-template-rows: 54% 46%;
+  }
+  main.sidebar-collapsed {
+    grid-template-rows: 1fr 0px;
   }
 }
 
@@ -132,51 +145,53 @@ main {
   background: radial-gradient(circle at 50% 30%, #1e1b4b 0%, #090d16 75%, #04060b 100%);
 }
 
-/* THÔNG TIN MỤC TIÊU THU GỌN */
+/* THÔNG TIN MỤC TIÊU THU GỌN (ĐÃ CHỐNG CẮT CHỮ & ĐÈ LÊN THANH TIẾN ĐỘ) */
 .goal-overlay-compact {
   position: absolute;
-  top: 14px;
+  top: 12px;
   left: 14px;
   background: var(--panel-bg);
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(10px);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 10px 14px;
-  z-index: 5;
-  max-width: 340px;
+  padding: 8px 12px;
+  z-index: 6;
+  max-width: min(360px, calc(100% - 140px));
+  word-break: break-word;
 }
 
 .goal-overlay-compact h2 {
-  font-size: 1rem;
-  margin-bottom: 4px;
+  font-size: 0.94rem;
+  margin-bottom: 3px;
   color: #f8fafc;
+  line-height: 1.3;
 }
 
 .goal-meta {
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   color: var(--muted);
   display: flex;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 /* ĐỒNG HỒ MINI THỜI GIAN THỰC */
 .mini-clock-widget {
   position: absolute;
-  top: 14px;
+  top: 12px;
   right: 14px;
   background: var(--panel-bg);
   backdrop-filter: blur(8px);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 5px 12px;
+  padding: 5px 11px;
   display: flex;
   align-items: center;
-  gap: 7px;
-  font-size: 0.82rem;
+  gap: 6px;
+  font-size: 0.8rem;
   font-weight: 600;
   color: #f8fafc;
-  z-index: 5;
+  z-index: 6;
 }
 
 .btn-cycle-toggle {
@@ -195,30 +210,30 @@ main {
 /* THANH TIẾN ĐỘ CỘT DỌC BÊN TRÁI */
 .vertical-progress-container {
   position: absolute;
-  left: 16px;
-  top: 52%;
+  left: 14px;
+  top: 56%;
   transform: translateY(-50%);
   background: var(--panel-bg);
   backdrop-filter: blur(8px);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 12px 8px;
+  padding: 10px 7px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   z-index: 5;
 }
 
 .vp-percent {
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 700;
   color: #e9d5ff;
 }
 
 .vp-track {
-  width: 8px;
-  height: 170px;
+  width: 7px;
+  height: 140px;
   background: rgba(255, 255, 255, 0.14);
   border-radius: 999px;
   overflow: hidden;
@@ -238,24 +253,28 @@ main {
 .vp-label {
   writing-mode: vertical-rl;
   transform: rotate(180deg);
-  font-size: 0.65rem;
-  letter-spacing: 1.5px;
+  font-size: 0.62rem;
+  letter-spacing: 1.2px;
   color: var(--muted);
   font-weight: 600;
 }
 
+/* THANH 3 NÚT GÓC NHÌN CAMERA (ĐÃ BẬT POINTER-EVENTS: AUTO ĐỂ BẤM ĐƯỢC) */
 .ground-label {
   position: absolute;
-  left: 16px;
-  bottom: 12px;
-  background: rgba(15, 10, 20, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  padding: 4px 10px;
-  border-radius: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 10px;
+  background: rgba(15, 10, 20, 0.76);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 5px 10px;
+  border-radius: 10px;
   font-size: 0.73rem;
   color: #e2e8f0;
-  pointer-events: none;
-  z-index: 5;
+  pointer-events: auto;
+  z-index: 8;
+  max-width: calc(100% - 24px);
 }
 
 /* SIDEBAR */
@@ -265,20 +284,20 @@ main {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  padding: 14px;
-  gap: 14px;
+  padding: 12px;
+  gap: 12px;
 }
 
 .card {
   background: rgba(28, 25, 44, 0.65);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 12px;
+  padding: 11px;
 }
 
 .card h3 {
-  font-size: 0.92rem;
-  margin-bottom: 10px;
+  font-size: 0.88rem;
+  margin-bottom: 8px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -287,12 +306,13 @@ main {
 
 .input-row {
   display: flex;
-  gap: 8px;
-  margin-bottom: 10px;
+  gap: 6px;
+  margin-bottom: 8px;
 }
 
 .input-row input {
   flex: 1;
+  min-width: 0;
 }
 
 .item-list {
@@ -311,7 +331,7 @@ main {
   background: rgba(15, 17, 30, 0.8);
   padding: 7px 10px;
   border-radius: 8px;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   border: 1px solid transparent;
 }
 
@@ -332,7 +352,7 @@ main {
 
 .btn-sm {
   padding: 4px 8px;
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   border-radius: 6px;
 }
 
@@ -346,24 +366,24 @@ main {
 .command-bar {
   background: #080a12;
   border-top: 1px solid var(--border);
-  padding: 8px 20px;
+  padding: 6px 16px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   z-index: 20;
 }
 
 .cmd-log {
   font-family: 'Consolas', monospace;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   color: #d8b4fe;
-  min-height: 16px;
+  min-height: 15px;
 }
 
 .cmd-input-wrap {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .cmd-prompt {
@@ -374,19 +394,23 @@ main {
 
 .cmd-input-wrap input {
   flex: 1;
+  min-width: 0;
   background: #111322;
   font-family: 'Consolas', monospace;
   border: 1px solid #3b2d54;
 }
 
 .cmd-hints {
-  font-size: 0.73rem;
+  font-size: 0.71rem;
   color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 code {
   background: rgba(216, 180, 254, 0.12);
-  padding: 2px 5px;
+  padding: 1px 5px;
   border-radius: 4px;
   color: #f3e8ff;
 }
